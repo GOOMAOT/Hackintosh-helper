@@ -403,8 +403,15 @@ T=(
 "Logical CPU count|getconf _NPROCESSORS_ONLN"
 )
 names=(); for t in "${T[@]}"; do names+=("${t%%|*}"); done
-c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Run all hardware and system checks" "Self-test: find tools that fail" "${names[@]}")
+c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Search tools" "Run all hardware and system checks" "Self-test: find tools that fail" "${names[@]}")
 [ -z "$c" ] && exit 0
+if [ "$c" = "Search tools" ]; then
+  q=$(osascript -e 'text returned of (display dialog "Search tools for:" default answer "")') || exit 0
+  found=(); for n in "${names[@]}"; do case "$(echo "$n" | tr 'A-Z' 'a-z')" in *"$(echo "$q" | tr 'A-Z' 'a-z')"*) found+=("$n");; esac; done
+  [ ${#found[@]} -eq 0 ] && { osascript -e 'display dialog "No tool matches." buttons {"OK"} default button 1' >/dev/null; exit 0; }
+  c=$(osascript -e 'on run a' -e 'set r to choose from list a' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "${found[@]}")
+  [ -z "$c" ] && exit 0
+fi
 CFG=$(cat "${TMPDIR:-/tmp}/efitoolbox.state" 2>/dev/null); OC=$(dirname "$CFG")
 case "$c" in Config:*|EFI:*)
   [ -f "$CFG" ] || { osascript -e 'display dialog "Choose a drive first." buttons {"OK"} default button 1' >/dev/null; exit 0; };;

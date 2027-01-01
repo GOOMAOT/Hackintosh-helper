@@ -10,6 +10,11 @@ mnt() { diskutil info "$1" | sed -n 's/^ *Mount Point: *//p'; }
 # save TMPFILE: check, back up, then replace config
 save() {
   plutil -lint "$1" >/dev/null || { say_ "Invalid result. Nothing changed."; return 1; }
+  a=$(mktemp); b=$(mktemp); cp "$CFG" "$a"; cp "$1" "$b"
+  plutil -convert xml1 "$a"; plutil -convert xml1 "$b"
+  d=$(diff "$a" "$b" | grep '^[<>]' | head -30); rm -f "$a" "$b"
+  [ -z "$d" ] && { say_ "Nothing would change."; return 1; }
+  yes_ "Preview (< old, > new):"$'\n'"$d"$'\n\n'"Save these changes?" || return 1
   cp "$CFG" "$(dirname "$CFG")/config-backup-$(date +%Y%m%d-%H%M%S).plist" || { say_ "Backup failed. Nothing changed."; return 1; }
   cp "$1" "$CFG"
 }
@@ -202,6 +207,79 @@ zip_backup() {
   ditto -c -k --keepParent "$(dirname "$OC")" "$o" && say_ "Saved to your Desktop. It contains your serials, so keep it private." || say_ "Could not create the zip."
 }
 
+undo() {
+  last=""; for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && last=$f; done
+  [ -z "$last" ] && { say_ "No backups yet."; return; }
+  t=$(mktemp); cp "$last" "$t"; save "$t" && say_ "Restored $(basename "$last"). This undoes config changes only, not kext files."; rm -f "$t"
+}
+
+rescue_check() {
+  out=""
+  [ "$(diskutil info "$(df "$OC" | awk 'NR==2{print $1}')" | sed -n 's/^ *Device Location: *//p')" = External ] || out="The chosen drive is not external. Choose your rescue USB first."$'\n'
+  [ -f "$(dirname "$OC")/BOOT/BOOTx64.efi" ] || out="${out}EFI/BOOT/BOOTx64.efi is missing."$'\n'
+  [ -f "$OC/OpenCore.efi" ] || out="${out}OpenCore.efi is missing."$'\n'
+  plutil -lint "$CFG" >/dev/null || out="${out}config.plist is damaged."$'\n'
+  say_ "${out:-The main boot files are present. Only a test boot proves the USB works.}"
+}
+
+smbios() {
+  say_ "Keep your current serials if iCloud already works. Choose the macserial file from an OpenCorePkg download (Utilities/macserial)."
+  tool=$(osascript -e 'POSIX path of (choose file with prompt "Choose macserial")' 2>/dev/null) || return
+  [ "$(basename "$tool")" = macserial ] && [ -x "$tool" ] || { say_ "That is not a runnable macserial file."; return; }
+  model=$(pick "Mac model (use the one your guide gives for your hardware):" iMac19,1 iMac20,1 iMac20,2 iMacPro1,1 MacPro7,1 Macmini8,1 MacBookPro15,2 MacBookPro16,1 MacBookPro16,2 MacBookAir9,1); [ -z "$model" ] && return
+  line=$("$tool" -m "$model" -g -n 1 | head -1)
+  sn=$(echo "$line" | awk -F'|' '{gsub(/ /,"",$1); print $1}'); mlb=$(echo "$line" | awk -F'|' '{gsub(/ /,"",$2); print $2}')
+  [ -n "$sn" ] && [ -n "$mlb" ] || { say_ "macserial gave no result."; return; }
+  uuid=$(uuidgen)
+  rom=$(ifconfig en0 | awk '/ether/{print $2}' | tr -d ':' | xxd -r -p | base64)
+  [ -n "$rom" ] || { say_ "Could not read the network address for ROM."; return; }
+  t=$(mktemp); cp "$CFG" "$t"; p=PlatformInfo.Generic
+  plutil -replace $p.SystemProductName -string "$model" "$t" &&
+  plutil -replace $p.SystemSerialNumber -string "$sn" "$t" &&
+  plutil -replace $p.MLB -string "$mlb" "$t" &&
+  plutil -replace $p.SystemUUID -string "$uuid" "$t" &&
+  plutil -replace $p.ROM -data "$rom" "$t" || { say_ "Could not write the values."; rm -f "$t"; return; }
+  save "$t" && say_ "Saved. Check the serial at checkcoverage.apple.com. If Apple shows it as a real, valid device, generate another. Then reset NVRAM."
+  rm -f "$t"
+}
+
+hardware_check() {
+  loaded=$(kmutil showloaded 2>/dev/null)
+  out="CPU: $(sysctl -n machdep.cpu.brand_string)"$'\n'
+  for k in Lilu VirtualSMC; do echo "$loaded" | grep -qi "$k" || out="$out$k is not loaded."$'\n'; done
+  echo "$loaded" | grep -qiE 'AppleALC|SimpleHDA' || out="${out}No AppleALC or SimpleHDA loaded (audio may not work)."$'\n'
+  echo "$loaded" | grep -qiE 'whatever|noot' || out="${out}No graphics helper kext loaded (some hardware does not need one)."$'\n'
+  say_ "$out"
+}
+
+monitor() {
+  f="${TMPDIR:-/tmp}/hh-monitor.command"
+  cat > "$f" <<'MON'
+#!/bin/bash
+while true; do
+  clear; echo "Hackintosh Helper monitor   $(date +%T)   (Ctrl+C to stop)"
+  echo; sysctl -n machdep.cpu.brand_string
+  top -l 1 -n 0 | grep -E 'Load Avg|CPU usage|PhysMem|Networks|Disks'
+  echo; echo "Busiest processes"; ps -Aro %cpu,%mem,comm | head -8
+  echo; df -h / | tail -1
+  pmset -g batt; pmset -g therm
+  sleep 2
+done
+MON
+  chmod +x "$f"; open "$f"
+}
+
+extras() {
+  c=$(pick "Extras" "Hardware monitor" "SMBIOS maker" "Undo last change" "Rescue USB check" "Hardware check"); [ -z "$c" ] && return
+  case "$c" in
+    Hardware\ monitor) monitor;;
+    Hardware\ check) hardware_check;;
+    *) CFG=$(cat "$S" 2>/dev/null); [ -f "$CFG" ] || { say_ "Choose a drive first."; return; }
+       OC=$(dirname "$CFG")
+       case "$c" in SMBIOS*) smbios;; Undo*) undo;; Rescue*) rescue_check;; esac;;
+  esac
+}
+
 prune() {
   list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$f"); done
   n=$((${#list[@]}-5)); [ $n -le 0 ] && { say_ "5 or fewer backups. Nothing removed."; return; }
@@ -372,6 +450,7 @@ case "$1" in
   codec) codec; exit;;
   disks) disks; exit;;
   restart) restart; exit;;
+  extras) extras; exit;;
   downloads) downloads; exit;;
   drive) open_drive; echo "$CFG" > "$S"; say_ "Drive selected."; exit;;
   guide) open -e "$(dirname "$0")/GUIDE.txt"; exit;;
