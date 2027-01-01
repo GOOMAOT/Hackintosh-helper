@@ -1,0 +1,44 @@
+# Hackintosh Helper
+
+A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, audio layout, backups and crash logs.
+
+> **Beta:** not yet tested on a Mac. Try it on a USB drive first and keep a second, working rescue USB.
+
+**[Download the app (.dmg)](Hackintosh-Helper.dmg)** · [Website](https://goomaot.github.io/Hackintosh-helper/)
+
+## Features
+
+| Area | What you can do |
+| --- | --- |
+| Drive | Mount and choose an EFI, open its folder, unmount, eject a USB, list disks |
+| Kexts & ACPI | Switch on or off, add or update kexts, see versions, move unused kexts out |
+| Settings | Graphics boot options, audio layout, boot-args, boot menu |
+| Safety | Check for missing files, back up, restore, compare, clean macOS clutter |
+| Diagnostics | Crash logs, graphics status, audio chip |
+| Share & help | Copy USB EFI to internal drive, make a public copy, system report, official downloads, mount guide, restart |
+| More tools | 53 read-only checks for hardware, storage, power, security and your config |
+
+## Requirements
+
+- macOS 12 or later
+- An OpenCore setup (`EFI/OC/config.plist`)
+- An administrator password, to mount the EFI partition
+
+## Install
+
+1. Download and open the `.dmg`.
+2. Drag **Hackintosh Helper** to Applications.
+3. Open it. If macOS blocks it, go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+## First use
+
+1. Click **Choose drive** and pick your USB's EFI.
+2. Click **Back up EFI**.
+3. Change one thing at a time, then reboot and test.
+
+## Safety and privacy
+
+- Changes made to `config.plist` through the settings buttons save a timestamped backup next to it first.
+- Adding, updating or removing kext files can't be undone with **Restore config**, so use **Back up EFI** first.
+- **Public copy** blanks serial numbers and itlwm Wi-Fi entries. Check the result yourself before sharing it.
+- A wrong kext or option can stop macOS from booting. Use at your own risk.
