@@ -16,17 +16,23 @@ save() {
 edit() { t=$(mktemp); cp "$CFG" "$t"; if plutil -replace "$1" "$2" "$3" "$t"; then save "$t"; else say_ "That setting could not be changed."; fi; rm -f "$t"; }
 
 open_drive() {
-  parts=$(diskutil list | awk '$2=="EFI"{print $NF}')
-  [ -z "$parts" ] && { say_ "No EFI partition found."; exit 1; }
+  # EFI partitions, plus FAT partitions and whole FAT sticks (many USBs have no EFI partition)
+  parts=$(diskutil list | awk '($2=="EFI" || $2 ~ /^(DOS_FAT|Windows_FAT)/ || ($2=="Microsoft" && $3=="Basic")) && $NF ~ /^disk[0-9]+(s[0-9]+)?$/ {print $NF}')
   c=""; for p in $parts; do c="${c}diskutil mount $p; "; done
-  osascript -e "do shell script \"$c true\" with administrator privileges" >/dev/null || exit 1
-  items=()
+  [ -n "$c" ] && { osascript -e "do shell script \"$c true\" with administrator privileges" >/dev/null || exit 1; }
+  items=(); paths=()
   for p in $parts; do
-    [ -f "$(mnt $p)/EFI/OC/config.plist" ] && items+=("$p - $(diskutil info $p | sed -n 's/^ *Device Location: *//p') drive")
+    m=$(mnt $p); [ -n "$m" ] && [ -f "$m/EFI/OC/config.plist" ] || continue
+    items+=("${#paths[@]}: $p - $(diskutil info $p | sed -n 's/^ *Device Location: *//p') drive - $m")
+    paths+=("$m/EFI/OC")
   done
-  [ ${#items[@]} -eq 0 ] && { say_ "No OpenCore config found."; exit 1; }
-  d=$(pick "Which drive? Test on an External USB first." "${items[@]}"); [ -z "$d" ] && exit 0
-  OC="$(mnt ${d%% *})/EFI/OC"; CFG="$OC/config.plist"
+  d=$(pick "Which drive? Test on an External USB first." "${items[@]}" "Choose the EFI folder myself"); [ -z "$d" ] && exit 0
+  case "$d" in
+    Choose*) m=$(osascript -e 'POSIX path of (choose folder with prompt "Choose the EFI folder (the one that contains OC)")' 2>/dev/null) || exit 0; OC="${m%/}/OC";;
+    *) OC="${paths[${d%%:*}]}";;
+  esac
+  CFG="$OC/config.plist"
+  [ -f "$CFG" ] || { say_ "No OpenCore config found there."; exit 1; }
 }
 
 # kexts that must not be on together
@@ -102,6 +108,79 @@ restore() {
 
 S="${TMPDIR:-/tmp}/efitoolbox.state"
 
+# entries: config list | name key | folder
+LISTS="Kernel.Add|BundlePath|Kexts ACPI.Add|Path|ACPI UEFI.Drivers|Path|Drivers Misc.Tools|Path|Tools"
+
+# scan first, show the result, and only then offer to fix
+scanfix() {
+  plutil -lint "$CFG" >/dev/null || { say_ "config.plist is damaged. Use Restore config. Nothing changed."; return; }
+  report=""; fixes=()
+  for l in $LISTS; do
+    IFS='|' read -r key field dir <<< "$l"
+    n=$(get $key) || continue; i=0
+    while [ $i -lt ${n:-0} ]; do
+      f=$(get $key.$i.$field)
+      if [ "$(get $key.$i.Enabled)" = true ] && [ ! -e "$OC/$dir/$f" ]; then
+        report="${report}Turned on but missing: $dir/$f"$'\n'; fixes+=("$key.$i.Enabled")
+      fi
+      i=$((i+1))
+    done
+  done
+  on=" "; n=$(get Kernel.Add); i=0
+  while [ $i -lt ${n:-0} ]; do
+    [ "$(get Kernel.Add.$i.Enabled)" = true ] && on="$on$(get Kernel.Add.$i.BundlePath) "
+    i=$((i+1))
+  done
+  warn=""
+  for k in $on; do for r in $(rivals "$k"); do
+    [ "$r" != "$k" ] && case "$on" in *" $r "*) warn="${warn}Possible clash: $k and $r"$'\n';; esac
+  done; done
+  [ -f "$OC/OpenCore.efi" ] || warn="${warn}OpenCore.efi is missing."$'\n'
+  junk_n=$(find "$(dirname "$OC")" \( -name '._*' -o -name .DS_Store \) -type f | wc -l | tr -d ' ')
+  [ "$junk_n" != 0 ] && report="${report}Hidden clutter files: $junk_n"$'\n'
+  [ -z "$report$warn" ] && { say_ "Scan finished. No problems found by these checks."; return; }
+  [ -z "$report" ] && { say_ "Scan finished. Check these yourself:"$'\n'"$warn"; return; }
+  yes_ "Scan result:"$'\n'"$report$warn"$'\n'"Fix what can be fixed? Missing entries are turned off and clutter is deleted. Clashes are left for you." || return
+  if [ ${#fixes[@]} -gt 0 ]; then
+    t=$(mktemp); cp "$CFG" "$t"
+    for x in "${fixes[@]}"; do plutil -replace "$x" -bool NO "$t" || { say_ "Fix failed. Config unchanged."; rm -f "$t"; return; }; done
+    save "$t" || { rm -f "$t"; return; }; rm -f "$t"
+  fi
+  find "$(dirname "$OC")" \( -name '._*' -o -name .DS_Store \) -type f -delete
+  say_ "Fixed. Reboot from a USB first to test."
+}
+
+quirks() {
+  sec=$(pick "Which quirks? Change these only if a guide tells you to." Booter Kernel UEFI); [ -z "$sec" ] && return
+  list=()
+  while IFS=: read -r k v; do
+    s=OFF; [ "$v" = true ] && s=ON; list+=("[$s] $k")
+  done < <(plutil -extract $sec.Quirks json -o - "$CFG" | grep -oE '"[A-Za-z0-9]+":(true|false)' | tr -d '"' | sort)
+  [ ${#list[@]} -eq 0 ] && { say_ "No on/off quirks found."; return; }
+  c=$(pick "Switch a quirk. A wrong one can stop booting." "${list[@]}"); [ -z "$c" ] && return
+  k=${c#*] }; v=YES; case "$c" in "[ON]"*) v=NO;; esac
+  yes_ "Set $sec quirk $k to $v?" && edit "$sec.Quirks.$k" -bool $v
+}
+
+options() {
+  list=()
+  for k in Misc.Boot.ShowPicker Misc.Boot.HideAuxiliary Misc.Boot.PollAppleHotKeys Misc.Debug.AppleDebug Misc.Debug.ApplePanic Misc.Debug.DisableWatchDog; do
+    v=$(get $k); [ -z "$v" ] && continue
+    s=OFF; [ "$v" = true ] && s=ON; list+=("[$s] $k")
+  done
+  c=$(pick "Switch a boot or debug option." "${list[@]}"); [ -z "$c" ] && return
+  k=${c#*] }; v=YES; case "$c" in "[ON]"*) v=NO;; esac
+  yes_ "Set $k to $v?" && edit "$k" -bool $v
+}
+
+prune() {
+  list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$f"); done
+  n=$((${#list[@]}-5)); [ $n -le 0 ] && { say_ "5 or fewer backups. Nothing removed."; return; }
+  yes_ "Delete the $n oldest config backups and keep the newest 5?" || return
+  for ((i=0;i<n;i++)); do rm -f "${list[$i]}"; done
+  say_ "Removed $n."
+}
+
 bootargs() {
   new=$(osascript -e 'on run a' -e 'return text returned of (display dialog "Edit boot-args:" default answer (item 1 of a) with title "Hackintosh Helper")' -e 'end run' "$(get "$G")") || return
   edit "$G" -string "$new"
@@ -121,7 +200,7 @@ health() {
 
 to_internal() {
   src="$(dirname "$OC")"
-  [ "$(diskutil info "$src" | sed -n 's/^ *Device Location: *//p')" = External ] || { say_ "First choose your USB as the drive."; return; }
+  [ "$(diskutil info "$(df "$OC" | awk 'NR==2{print $1}')" | sed -n 's/^ *Device Location: *//p')" = External ] || { say_ "First choose your USB as the drive."; return; }
   list=(); for p in $(diskutil list internal | awk '$2=="EFI"{print $NF}'); do [ -n "$(mnt $p)" ] && list+=("$p"); done
   [ ${#list[@]} -eq 0 ] && { say_ "No mounted internal EFI."; return; }
   d=$(pick "Internal EFI to copy to:" "${list[@]}"); [ -z "$d" ] && return
@@ -245,7 +324,7 @@ disks() { f="${TMPDIR:-/tmp}/disks.txt"; diskutil list > "$f"; open -e "$f"; }
 eject() {
   d=$(df "$OC" | awk 'NR==2{print $1}')
   [ "$(diskutil info "$d" | sed -n 's/^ *Device Location: *//p')" = External ] || { say_ "The chosen drive is not a USB."; return; }
-  diskutil eject "${d%s*}" >/dev/null && rm -f "$S" && say_ "Safe to unplug." || say_ "Could not eject. Close open files and retry."
+  diskutil eject "$(echo "$d" | sed 's/s[0-9]*$//')" >/dev/null && rm -f "$S" && say_ "Safe to unplug." || say_ "Could not eject. Close open files and retry."
 }
 
 restart() { yes_ "Restart now? Save your work first." && osascript -e 'tell application "System Events" to restart'; }
