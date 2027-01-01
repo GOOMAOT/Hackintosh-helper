@@ -1,0 +1,3 @@
+*.sh linguist-detectable
+*.js linguist-detectable
+app/**/MacOS/run linguist-language=Shell
