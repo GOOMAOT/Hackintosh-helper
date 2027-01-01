@@ -403,8 +403,19 @@ T=(
 "Logical CPU count|getconf _NPROCESSORS_ONLN"
 )
 names=(); for t in "${T[@]}"; do names+=("${t%%|*}"); done
-c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Search tools" "Run all hardware and system checks" "Self-test: find tools that fail" "${names[@]}")
+c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Search tools" "Browse by category" "Run all hardware and system checks" "Self-test: find tools that fail" "${names[@]}")
 [ -z "$c" ] && exit 0
+if [ "$c" = "Browse by category" ]; then
+  g=$(osascript -e 'set r to choose from list {"CPU", "Memory", "Disk", "Network", "Graphics and audio", "Power", "USB and Bluetooth", "OpenCore config"}' -e 'if r is false then return ""' -e 'return item 1 of r')
+  case "$g" in
+    CPU) re='cpu|processor|load';; Memory) re='memory|swap';; Disk) re='disk|volume|apfs|storage|nvme|sata|efi:';;
+    Network) re='network|dns|wi-fi|wifi|ethernet|port|dhcp|firewall|proxy|host';; "Graphics and audio") re='graphic|display|audio|volume levels|framebuffer|screen';;
+    Power) re='power|sleep|wake|battery|thermal';; "USB and Bluetooth") re='usb|bluetooth';; OpenCore*) re='^config:';; *) exit 0;;
+  esac
+  found=(); for n in "${names[@]}"; do echo "$n" | grep -qiE -- "$re" && found+=("$n"); done
+  c=$(osascript -e 'on run a' -e 'set r to choose from list a' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "${found[@]}")
+  [ -z "$c" ] && exit 0
+fi
 if [ "$c" = "Search tools" ]; then
   q=$(osascript -e 'text returned of (display dialog "Search tools for:" default answer "")') || exit 0
   found=(); for n in "${names[@]}"; do case "$(echo "$n" | tr 'A-Z' 'a-z')" in *"$(echo "$q" | tr 'A-Z' 'a-z')"*) found+=("$n");; esac; done

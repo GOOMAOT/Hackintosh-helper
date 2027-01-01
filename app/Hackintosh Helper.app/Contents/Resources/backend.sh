@@ -252,22 +252,7 @@ hardware_check() {
   say_ "$out"
 }
 
-monitor() {
-  f="${TMPDIR:-/tmp}/hh-monitor.command"
-  cat > "$f" <<'MON'
-#!/bin/bash
-while true; do
-  clear; echo "Hackintosh Helper monitor   $(date +%T)   (Ctrl+C to stop)"
-  echo; sysctl -n machdep.cpu.brand_string
-  top -l 1 -n 0 | grep -E 'Load Avg|CPU usage|PhysMem|Networks|Disks'
-  echo; echo "Busiest processes"; ps -Aro %cpu,%mem,comm | head -8
-  echo; df -h / | tail -1
-  pmset -g batt; pmset -g therm
-  sleep 2
-done
-MON
-  chmod +x "$f"; open "$f"
-}
+monitor() { osascript -l JavaScript "$(dirname "$0")/monitor.js"; }
 
 extras() {
   c=$(pick "Extras" "Hardware monitor" "SMBIOS maker" "Undo last change" "Rescue USB check" "Hardware check"); [ -z "$c" ] && return
