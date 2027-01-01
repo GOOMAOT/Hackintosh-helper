@@ -16,7 +16,7 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 | Safety | Scan and fix, Check for missing files, back up, restore, compare, clean macOS clutter, trim old backups, zip backup |
 | Diagnostics | Crash logs, graphics status, audio chip |
 | Share & help | Copy USB EFI to internal drive, make a public copy, system report, official downloads, mount guide, restart |
-| More tools | 350 read-only checks, plus a combined report for hardware, storage, power, security and your config |
+| More tools | 400 read-only checks, a self-test, plus a combined report for hardware, storage, power, security and your config |
 
 ## Requirements
 

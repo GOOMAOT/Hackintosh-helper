@@ -351,9 +351,59 @@ T=(
 "Config: value UEFI.Quirks.ResizeUsePciRbIo|plutil -extract UEFI.Quirks.ResizeUsePciRbIo raw -o - \"\$CFG\""
 "Config: value UEFI.Quirks.ShimRetainProtocol|plutil -extract UEFI.Quirks.ShimRetainProtocol raw -o - \"\$CFG\""
 "Config: value ACPI.Quirks.FadtEnableReset|plutil -extract ACPI.Quirks.FadtEnableReset raw -o - \"\$CFG\""
+"Config: value ACPI.Quirks.NormalizeHeaders|plutil -extract ACPI.Quirks.NormalizeHeaders raw -o - \"\$CFG\""
+"Config: value ACPI.Quirks.RebaseRegions|plutil -extract ACPI.Quirks.RebaseRegions raw -o - \"\$CFG\""
+"Config: value ACPI.Quirks.ResetHwSig|plutil -extract ACPI.Quirks.ResetHwSig raw -o - \"\$CFG\""
+"Config: value ACPI.Quirks.ResetLogoStatus|plutil -extract ACPI.Quirks.ResetLogoStatus raw -o - \"\$CFG\""
+"Config: value ACPI.Quirks.SyncTableIds|plutil -extract ACPI.Quirks.SyncTableIds raw -o - \"\$CFG\""
+"Profiler: AirPort|system_profiler SPAirPortDataType"
+"Profiler: DisabledSoftware|system_profiler SPDisabledSoftwareDataType"
+"Profiler: Diagnostics|system_profiler SPDiagnosticsDataType"
+"Profiler: Ethernet|system_profiler SPEthernetDataType"
+"Profiler: Extensions|system_profiler SPExtensionsDataType"
+"Profiler: FibreChannel|system_profiler SPFibreChannelDataType"
+"Profiler: FireWire|system_profiler SPFireWireDataType"
+"Profiler: Firewall|system_profiler SPFirewallDataType"
+"Profiler: Frameworks|system_profiler SPFrameworksDataType"
+"Profiler: LegacySoftware|system_profiler SPLegacySoftwareDataType"
+"Profiler: ManagedClient|system_profiler SPManagedClientDataType"
+"Profiler: Network|system_profiler SPNetworkDataType"
+"Profiler: NetworkLocation|system_profiler SPNetworkLocationDataType"
+"Profiler: ParallelATA|system_profiler SPParallelATADataType"
+"Profiler: ParallelSCSI|system_profiler SPParallelSCSIDataType"
+"Profiler: PrefPane|system_profiler SPPrefPaneDataType"
+"Profiler: Printers|system_profiler SPPrintersDataType"
+"Profiler: RawCamera|system_profiler SPRawCameraDataType"
+"Profiler: SAS|system_profiler SPSASDataType"
+"Profiler: SmartCards|system_profiler SPSmartCardsDataType"
+"Profiler: StartupItem|system_profiler SPStartupItemDataType"
+"Profiler: SyncServices|system_profiler SPSyncServicesDataType"
+"Profiler: UniversalAccess|system_profiler SPUniversalAccessDataType"
+"Profiler: WWAN|system_profiler SPWWANDataType"
+"Profiler: DiscBurning|system_profiler SPDiscBurningDataType"
+"Profiler: HardwareRAID|system_profiler SPHardwareRAIDDataType"
+"Profiler: iBridge|system_profiler SPiBridgeDataType"
+"Profiler: International|system_profiler SPInternationalDataType"
+"Profiler: DeveloperTools|system_profiler SPDeveloperToolsDataType"
+"Profiler: PrintersSoftware|system_profiler SPPrintersSoftwareDataType"
+"Profiler: ConfigurationProfile|system_profiler SPConfigurationProfileDataType"
+"Profiler: Applications|system_profiler SPApplicationsDataType"
+"Scroll direction setting|defaults read -g com.apple.swipescrolldirection"
+"Key repeat setting|defaults read -g KeyRepeat"
+"Accent colour setting|defaults read -g AppleAccentColor"
+"Measurement units|defaults read -g AppleMeasurementUnits"
+"Dock position|defaults read com.apple.dock orientation"
+"Dock icon size|defaults read com.apple.dock tilesize"
+"Screenshot settings|defaults read com.apple.screencapture"
+"Finder view style|defaults read com.apple.finder FXPreferredViewStyle"
+"Maximum open files|sysctl kern.maxfiles"
+"Maximum vnodes|sysctl kern.maxvnodes"
+"OS type and release|sysctl kern.ostype kern.osrelease"
+"64-bit capability|sysctl hw.cpu64bit_capable"
+"Logical CPU count|getconf _NPROCESSORS_ONLN"
 )
 names=(); for t in "${T[@]}"; do names+=("${t%%|*}"); done
-c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Run all hardware and system checks" "${names[@]}")
+c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Run all hardware and system checks" "Self-test: find tools that fail" "${names[@]}")
 [ -z "$c" ] && exit 0
 CFG=$(cat "${TMPDIR:-/tmp}/efitoolbox.state" 2>/dev/null); OC=$(dirname "$CFG")
 case "$c" in Config:*|EFI:*)
@@ -366,6 +416,17 @@ if [ "$c" = "Run all hardware and system checks" ]; then
     case "${t%%|*}" in Config:*|EFI:*|"Pending updates"|"Network reachability"|"Web connection test"|"DNS lookup test"|"Kernel messages"|"Recent shutdown causes"|"Home folder size"|"NVRAM variable names"|"Hosts file"|"Scheduled cron jobs") continue;; esac
     echo "== ${t%%|*}"; eval "${t#*|}" </dev/null 2>&1 | grep -viE 'serial|uuid|udid|address|ether '
   done > "$f"
+  open -e "$f"; exit 0
+fi
+if [ "$c" = "Self-test: find tools that fail" ]; then
+  f="$HOME/Desktop/hh-self-test.txt"
+  osascript -e 'display notification "Testing. This can take a long time." with title "Hackintosh Helper"'
+  for t in "${T[@]}"; do
+    case "${t%%|*}" in "Pending updates"|"Home folder size") continue;; esac
+    case "${t%%|*}" in Config:*|EFI:*) [ -f "$CFG" ] || continue;; esac
+    eval "${t#*|}" </dev/null >/dev/null 2>&1 || echo "Failed or empty: ${t%%|*}"
+  done > "$f"
+  echo "Finished. $(wc -l < "$f" | tr -d ' ') failed or empty. Tools not set on your system can appear here." >> "$f"
   open -e "$f"; exit 0
 fi
 for t in "${T[@]}"; do [ "${t%%|*}" = "$c" ] && cmd=${t#*|}; done
