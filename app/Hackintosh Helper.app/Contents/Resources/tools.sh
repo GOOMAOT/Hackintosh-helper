@@ -235,12 +235,21 @@ T=(
 "Cache folder size|du -sh \"\$HOME/Library/Caches\""
 )
 names=(); for t in "${T[@]}"; do names+=("${t%%|*}"); done
-c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "${names[@]}")
+c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "Run all hardware and system checks" "${names[@]}")
 [ -z "$c" ] && exit 0
 CFG=$(cat "${TMPDIR:-/tmp}/efitoolbox.state" 2>/dev/null); OC=$(dirname "$CFG")
 case "$c" in Config:*|EFI:*)
   [ -f "$CFG" ] || { osascript -e 'display dialog "Choose a drive first." buttons {"OK"} default button 1' >/dev/null; exit 0; };;
 esac
+if [ "$c" = "Run all hardware and system checks" ]; then
+  f="$HOME/Desktop/hh-all-checks.txt"
+  osascript -e 'display notification "This can take several minutes." with title "Hackintosh Helper"'
+  for t in "${T[@]}"; do
+    case "${t%%|*}" in Config:*|EFI:*|"Pending updates"|"Network reachability"|"Web connection test"|"DNS lookup test"|"Kernel messages"|"Recent shutdown causes"|"Home folder size"|"NVRAM variable names"|"Hosts file"|"Scheduled cron jobs") continue;; esac
+    echo "== ${t%%|*}"; eval "${t#*|}" </dev/null 2>&1 | grep -viE 'serial|uuid|udid|address|ether '
+  done > "$f"
+  open -e "$f"; exit 0
+fi
 for t in "${T[@]}"; do [ "${t%%|*}" = "$c" ] && cmd=${t#*|}; done
 f="${TMPDIR:-/tmp}/hh-tool.txt"
 { echo "== $c"; eval "$cmd" 2>&1 | grep -viE 'serial|uuid|udid|address'; } > "$f"

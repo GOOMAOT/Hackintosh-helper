@@ -173,6 +173,35 @@ options() {
   yes_ "Set $k to $v?" && edit "$k" -bool $v
 }
 
+# switch a driver or OpenCore tool entry on or off: toggle_list KEY FOLDER
+toggle_list() {
+  n=$(get $1); list=(); i=0
+  while [ $i -lt ${n:-0} ]; do
+    s=OFF; [ "$(get $1.$i.Enabled)" = true ] && s=ON
+    list+=("$i: [$s] $(get $1.$i.Path)"); i=$((i+1))
+  done
+  [ ${#list[@]} -eq 0 ] && { say_ "No entries found."; return; }
+  c=$(pick "Switch an entry. A wrong one can stop booting." "${list[@]}"); [ -z "$c" ] && return
+  i=${c%%:*}; f=$(get $1.$i.Path); v=YES; [ "$(get $1.$i.Enabled)" = true ] && v=NO
+  [ $v = YES ] && [ ! -e "$OC/$2/$f" ] && { say_ "$f is not in the $2 folder."; return; }
+  yes_ "Set $f to $v?" && edit $1.$i.Enabled -bool $v
+}
+drivers() { toggle_list UEFI.Drivers Drivers; }
+oc_tools() { toggle_list Misc.Tools Tools; }
+
+remove_arg() {
+  args=$(get "$G"); list=()
+  set -f; for a in $args; do list+=("$a"); done; set +f
+  [ ${#list[@]} -eq 0 ] && { say_ "No boot-args set."; return; }
+  c=$(pick "Remove which boot-arg?" "${list[@]}"); [ -z "$c" ] && return
+  yes_ "Remove $c?" && edit "$G" -string "$(echo "$args" | tr ' ' '\n' | grep -vxF -e "$c" | tr '\n' ' ' | sed 's/ *$//')"
+}
+
+zip_backup() {
+  o="$HOME/Desktop/EFI-backup-$(date +%Y%m%d-%H%M%S).zip"
+  ditto -c -k --keepParent "$(dirname "$OC")" "$o" && say_ "Saved to your Desktop. It contains your serials, so keep it private." || say_ "Could not create the zip."
+}
+
 prune() {
   list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$f"); done
   n=$((${#list[@]}-5)); [ $n -le 0 ] && { say_ "5 or fewer backups. Nothing removed."; return; }
