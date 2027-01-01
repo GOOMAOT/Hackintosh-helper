@@ -2,7 +2,7 @@
 
 A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, audio layout, backups and crash logs.
 
-> **Beta:** not yet tested on a Mac. Try it on a USB drive first and keep a second, working rescue USB.
+> **Beta:** newest tools are not yet tested. Try it on a USB drive first and keep a second, working rescue USB.
 
 **[Download the app (.dmg)](Hackintosh-Helper.dmg)** · [Website](https://goomaot.github.io/Hackintosh-helper/)
 
@@ -16,7 +16,7 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 | Safety | Check for missing files, back up, restore, compare, clean macOS clutter |
 | Diagnostics | Crash logs, graphics status, audio chip |
 | Share & help | Copy USB EFI to internal drive, make a public copy, system report, official downloads, mount guide, restart |
-| More tools | 53 read-only checks for hardware, storage, power, security and your config |
+| More tools | 132 read-only checks for hardware, storage, power, security and your config |
 
 ## Requirements
 
@@ -50,3 +50,7 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 ## Open source
 
 Source code is in `app/`; build with `./build.sh`. See [CONTRIBUTING](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+
+## Signing
+
+`sign.sh` signs and notarizes the app on a Mac. It needs a paid Apple Developer account. The `.dmg` here is not signed.
