@@ -366,6 +366,7 @@ codec() { { ioreg -l -w0 | grep -E '"IOHDACodec(VendorID|RevisionID)"' | sort -u
 case "$1" in
   tools) exec /bin/bash "$(dirname "$0")/tools.sh";;
   linux) exec /bin/bash "$(dirname "$0")/linux.sh";;
+  actions) exec /bin/bash "$(dirname "$0")/actions.sh";;
   panics) panics; exit;;
   gpu) gpu; exit;;
   codec) codec; exit;;

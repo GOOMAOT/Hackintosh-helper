@@ -13,6 +13,7 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 | Drive | Mount and choose an EFI, open its folder, unmount, eject a USB, list disks |
 | Kexts & ACPI | Switch on or off, add or update kexts, see versions, move unused kexts out |
 | Settings | Graphics boot options, audio layout, boot-args, boot menu, boot options, quirks, remove boot-args, drivers, OpenCore tools |
+| Actions | 56 changes to Finder, Dock, screenshots, sleep and services |
 | Safety | Scan and fix, Check for missing files, back up, restore, compare, clean macOS clutter, trim old backups, zip backup |
 | Diagnostics | Crash logs, graphics status, audio chip |
 | Share & help | Copy USB EFI to internal drive, make a public copy, system report, official downloads, mount guide, restart |
