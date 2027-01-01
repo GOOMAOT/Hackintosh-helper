@@ -1,0 +1,68 @@
+#!/bin/bash
+# Read-only tools: nothing here changes the Mac or the EFI.
+T=(
+"macOS version|sw_vers"
+"Kernel version|uname -a"
+"Uptime|uptime"
+"CPU name|sysctl -n machdep.cpu.brand_string"
+"CPU details|sysctl machdep.cpu"
+"CPU cores|sysctl hw.physicalcpu hw.logicalcpu"
+"Memory size|sysctl hw.memsize"
+"Memory modules|system_profiler SPMemoryDataType"
+"Memory use|vm_stat"
+"Hardware overview|system_profiler SPHardwareDataType"
+"Software overview|system_profiler SPSoftwareDataType"
+"Graphics and displays|system_profiler SPDisplaysDataType"
+"Audio devices|system_profiler SPAudioDataType"
+"USB devices|system_profiler SPUSBDataType"
+"Thunderbolt|system_profiler SPThunderboltDataType"
+"Bluetooth|system_profiler SPBluetoothDataType"
+"Camera|system_profiler SPCameraDataType"
+"Card reader|system_profiler SPCardReaderDataType"
+"NVMe drives|system_profiler SPNVMeDataType"
+"SATA drives|system_profiler SPSerialATADataType"
+"Storage volumes|system_profiler SPStorageDataType"
+"PCI devices|system_profiler SPPCIDataType"
+"Power and battery|system_profiler SPPowerDataType"
+"Battery status|pmset -g batt"
+"Sleep settings|pmset -g"
+"Sleep blockers|pmset -g assertions"
+"Sleep and wake history|pmset -g log | grep -E ' (Sleep|Wake) ' | tail -40"
+"Thermal status|pmset -g therm"
+"Disk layout|diskutil list"
+"APFS containers|diskutil apfs list"
+"Free disk space|df -h"
+"Network ports|networksetup -listallhardwareports"
+"Network services|networksetup -listallnetworkservices"
+"DNS settings|scutil --dns"
+"Third-party kexts loaded|kmutil showloaded 2>/dev/null | grep -v com.apple"
+"System extensions|systemextensionsctl list"
+"SIP status|csrutil status"
+"Gatekeeper status|spctl --status"
+"FileVault status|fdesetup status"
+"Boot-args in use|nvram boot-args"
+"OpenCore version in use|nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version"
+"Startup volume|bless --info --getBoot"
+"Top CPU processes|ps -Aro pid,%cpu,comm | head -15"
+"Top memory processes|ps -Amo pid,%mem,comm | head -15"
+"Config: check syntax|plutil -lint \"\$CFG\""
+"Config: kext list|plutil -extract Kernel.Add xml1 -o - \"\$CFG\" | grep -A1 BundlePath"
+"Config: ACPI list|plutil -extract ACPI.Add xml1 -o - \"\$CFG\""
+"Config: drivers|plutil -extract UEFI.Drivers xml1 -o - \"\$CFG\""
+"Config: boot settings|plutil -extract Misc.Boot xml1 -o - \"\$CFG\""
+"Config: security settings|plutil -extract Misc.Security xml1 -o - \"\$CFG\""
+"Config: Mac model|plutil -extract PlatformInfo.Generic.SystemProductName raw -o - \"\$CFG\""
+"EFI: folder size|du -sh \"\$OC\""
+"EFI: all files|find \"\$OC\" -type f ! -name '._*'"
+)
+names=(); for t in "${T[@]}"; do names+=("${t%%|*}"); done
+c=$(osascript -e 'on run a' -e 'set r to choose from list a with prompt "Choose a tool (type to jump)" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "${names[@]}")
+[ -z "$c" ] && exit 0
+CFG=$(cat "${TMPDIR:-/tmp}/efitoolbox.state" 2>/dev/null); OC=$(dirname "$CFG")
+case "$c" in Config:*|EFI:*)
+  [ -f "$CFG" ] || { osascript -e 'display dialog "Choose a drive first." buttons {"OK"} default button 1' >/dev/null; exit 0; };;
+esac
+for t in "${T[@]}"; do [ "${t%%|*}" = "$c" ] && cmd=${t#*|}; done
+f="${TMPDIR:-/tmp}/hh-tool.txt"
+{ echo "== $c"; eval "$cmd" 2>&1 | grep -viE 'serial|uuid|udid|address'; } > "$f"
+open -e "$f"

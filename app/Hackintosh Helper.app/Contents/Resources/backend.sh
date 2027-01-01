@@ -1,0 +1,276 @@
+#!/bin/bash
+T="Hackintosh Helper"
+G='NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.boot-args'
+say_() { osascript -e 'on run a' -e 'display dialog (item 1 of a) buttons {"OK"} default button 1 with title "Hackintosh Helper"' -e 'end run' "$1" >/dev/null; }
+yes_() { [ "$(osascript -e 'on run a' -e 'return button returned of (display dialog (item 1 of a) buttons {"No","Yes"} default button "No" with title "Hackintosh Helper")' -e 'end run' "$1")" = Yes ]; }
+pick() { osascript -e 'on run a' -e 'set r to choose from list (rest of a) with prompt (item 1 of a) with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "$@"; }
+get() { plutil -extract "$1" raw -o - "$CFG" 2>/dev/null; }
+mnt() { diskutil info "$1" | sed -n 's/^ *Mount Point: *//p'; }
+
+# save TMPFILE: check, back up, then replace config
+save() {
+  plutil -lint "$1" >/dev/null || { say_ "Invalid result. Nothing changed."; return 1; }
+  cp "$CFG" "$(dirname "$CFG")/config-backup-$(date +%Y%m%d-%H%M%S).plist" || { say_ "Backup failed. Nothing changed."; return 1; }
+  cp "$1" "$CFG"
+}
+edit() { t=$(mktemp); cp "$CFG" "$t"; if plutil -replace "$1" "$2" "$3" "$t"; then save "$t"; else say_ "That setting could not be changed."; fi; rm -f "$t"; }
+
+open_drive() {
+  parts=$(diskutil list | awk '$2=="EFI"{print $NF}')
+  [ -z "$parts" ] && { say_ "No EFI partition found."; exit 1; }
+  c=""; for p in $parts; do c="${c}diskutil mount $p; "; done
+  osascript -e "do shell script \"$c true\" with administrator privileges" >/dev/null || exit 1
+  items=()
+  for p in $parts; do
+    [ -f "$(mnt $p)/EFI/OC/config.plist" ] && items+=("$p - $(diskutil info $p | sed -n 's/^ *Device Location: *//p') drive")
+  done
+  [ ${#items[@]} -eq 0 ] && { say_ "No OpenCore config found."; exit 1; }
+  d=$(pick "Which drive? Test on an External USB first." "${items[@]}"); [ -z "$d" ] && exit 0
+  OC="$(mnt ${d%% *})/EFI/OC"; CFG="$OC/config.plist"
+}
+
+# kexts that must not be on together
+rivals() {
+  case "$1" in
+    WhateverXe.kext|WhateverGreen.kext|NootedGreen.kext) echo "WhateverXe.kext WhateverGreen.kext NootedGreen.kext";;
+    itlwm.kext|AirportItlwm.kext|ForbiddenItlwm.kext) echo "itlwm.kext AirportItlwm.kext ForbiddenItlwm.kext";;
+    IntelBTPatcher.kext|BTLEAdvFixup.kext) echo "IntelBTPatcher.kext BTLEAdvFixup.kext";;
+    AppleALC.kext|SimpleHDA.kext) echo "AppleALC.kext SimpleHDA.kext";;
+  esac
+}
+
+kexts() {
+  n=$(get Kernel.Add); list=(); i=0
+  while [ $i -lt $n ]; do
+    s=OFF; [ "$(get Kernel.Add.$i.Enabled)" = true ] && s=ON
+    list+=("$i: [$s] $(get Kernel.Add.$i.BundlePath)"); i=$((i+1))
+  done
+  c=$(pick "Choose a kext to switch on or off." "${list[@]}"); [ -z "$c" ] && return
+  i=${c%%:*}; name=$(get Kernel.Add.$i.BundlePath)
+  if [ "$(get Kernel.Add.$i.Enabled)" = true ]; then
+    yes_ "Turn OFF $name? Removing a needed kext can stop macOS booting." && edit Kernel.Add.$i.Enabled -bool NO
+    return
+  fi
+  [ -e "$OC/Kexts/$name" ] || { say_ "$name is not in the Kexts folder, so it cannot be turned on."; return; }
+  yes_ "Turn ON $name? Any kext that clashes with it will be turned off." || return
+  t=$(mktemp); cp "$CFG" "$t"; r=" $(rivals "$name") "; j=0
+  while [ $j -lt $n ]; do
+    case "$r" in *" $(get Kernel.Add.$j.BundlePath) "*) plutil -replace Kernel.Add.$j.Enabled -bool NO "$t";; esac
+    j=$((j+1))
+  done
+  plutil -replace Kernel.Add.$i.Enabled -bool YES "$t" && save "$t"; rm -f "$t"
+}
+
+add_kext() {
+  src=$(osascript -e 'POSIX path of (choose file with prompt "Choose a .kext" of type {"kext"})' 2>/dev/null) || return
+  src=${src%/}; name=$(basename "$src")
+  [ -e "$OC/Kexts/$name" ] && { say_ "$name is already there. Use On/Off instead."; return; }
+  exe=$(plutil -extract CFBundleExecutable raw -o - "$src/Contents/Info.plist" 2>/dev/null) && exe="Contents/MacOS/$exe" || exe=""
+  cp -R "$src" "$OC/Kexts/" || { say_ "Copy failed. Is the drive full?"; return; }
+  t=$(mktemp); cp "$CFG" "$t"
+  j="{\"Arch\":\"x86_64\",\"BundlePath\":\"$name\",\"Comment\":\"$name\",\"Enabled\":false,\"ExecutablePath\":\"$exe\",\"MaxKernel\":\"\",\"MinKernel\":\"\",\"PlistPath\":\"Contents/Info.plist\"}"
+  plutil -insert Kernel.Add.$(get Kernel.Add) -json "$j" "$t" && save "$t" && say_ "Added, but OFF. Check what it needs, then turn it on."
+  rm -f "$t"
+}
+
+graphics() {
+  args=$(get "$G"); list=()
+  for f in -allow3d -disablegfxfirmware -igfxdvmt -wex-edp-keep gfxrst=3 -v; do
+    s=OFF; case " $args " in *" $f "*) s=ON;; esac; list+=("[$s] $f")
+  done
+  c=$(pick "Graphics boot options (what works depends on your driver)." "${list[@]}"); [ -z "$c" ] && return
+  f=${c#*] }
+  case "$c" in
+    "[ON]"*) new=$(echo "$args" | tr ' ' '\n' | grep -vx -e "$f" | tr '\n' ' ');;
+    *) new="$args $f";;
+  esac
+  edit "$G" -string "$new"
+}
+
+layout() {
+  n=$(pick "Audio layout number:" 5 11 13 21 56 57 66 97); [ -z "$n" ] && return
+  args=$(get "$G" | tr ' ' '\n' | grep -v '^shdaid=' | grep -v '^alcid=' | tr '\n' ' ')
+  k=shdaid; yes_ "Do you use AppleALC (not SimpleHDA)?" && k=alcid
+  edit "$G" -string "$args $k=$n"
+}
+
+restore() {
+  list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$(basename "$f")"); done
+  [ ${#list[@]} -eq 0 ] && { say_ "No backups yet."; return; }
+  b=$(pick "Restore which backup?" "${list[@]}"); [ -n "$b" ] && t=$(mktemp) && cp "$OC/$b" "$t" && save "$t" && say_ "Restored."
+}
+
+S="${TMPDIR:-/tmp}/efitoolbox.state"
+
+bootargs() {
+  new=$(osascript -e 'on run a' -e 'return text returned of (display dialog "Edit boot-args:" default answer (item 1 of a) with title "Hackintosh Helper")' -e 'end run' "$(get "$G")") || return
+  edit "$G" -string "$new"
+}
+
+health() {
+  out=""; plutil -lint "$CFG" >/dev/null || out="config.plist is damaged."$'\n'
+  n=$(get Kernel.Add); i=0
+  while [ $i -lt $n ]; do
+    k=$(get Kernel.Add.$i.BundlePath)
+    [ "$(get Kernel.Add.$i.Enabled)" = true ] && [ ! -e "$OC/Kexts/$k" ] && out="$out Missing kext: $k"$'\n'
+    i=$((i+1))
+  done
+  [ -f "$OC/OpenCore.efi" ] || out="$out OpenCore.efi is missing."$'\n'
+  say_ "${out:-No missing files found. This does not guarantee it will boot.}"
+}
+
+to_internal() {
+  src="$(dirname "$OC")"
+  [ "$(diskutil info "$src" | sed -n 's/^ *Device Location: *//p')" = External ] || { say_ "First choose your USB as the drive."; return; }
+  list=(); for p in $(diskutil list internal | awk '$2=="EFI"{print $NF}'); do [ -n "$(mnt $p)" ] && list+=("$p"); done
+  [ ${#list[@]} -eq 0 ] && { say_ "No mounted internal EFI."; return; }
+  d=$(pick "Internal EFI to copy to:" "${list[@]}"); [ -z "$d" ] && return
+  dst="$(mnt $d)/EFI"
+  yes_ "Replace OC and BOOT on $d with the USB copy? Only do this if the USB boots reliably. The old EFI is saved to your Desktop." || return
+  if [ -d "$dst" ]; then cp -R "$dst" "$HOME/Desktop/EFI-internal-backup-$(date +%Y%m%d-%H%M%S)" || { say_ "Backup failed. Nothing changed."; return; }; fi
+  mkdir -p "$dst"; ok=1
+  for f in OC BOOT; do rm -rf "$dst/$f.new"; cp -R "$src/$f" "$dst/$f.new" || ok=0; done
+  if [ $ok = 0 ]; then rm -rf "$dst/OC.new" "$dst/BOOT.new"; say_ "Not enough space or copy failed. Nothing replaced."; return; fi
+  for f in OC BOOT; do rm -rf "$dst/$f" && mv "$dst/$f.new" "$dst/$f"; done
+  say_ "Copied. Keep the USB as your rescue."
+}
+
+public_copy() {
+  o="$HOME/Desktop/EFI-public-$(date +%H%M%S)"; mkdir -p "$o" && cp -R "$(dirname "$OC")" "$o/EFI" || return
+  c="$o/EFI/OC/config.plist"
+  # remove every other plist copy, which may hold serial numbers
+  find "$o/EFI/OC" -maxdepth 1 -type f -iname '*.plist*' ! -name config.plist -delete
+  find "$o/EFI" -type f -iname '*config*plist*' ! -path "$c" -delete
+  for k in SystemSerialNumber MLB SystemUUID; do plutil -replace PlatformInfo.Generic.$k -string "" "$c"; done
+  plutil -replace PlatformInfo.Generic.ROM -data AAAAAAAA "$c"
+  for f in "$o"/EFI/OC/Kexts/*tlwm.kext/Contents/Info.plist; do
+    [ -f "$f" ] && plutil -convert xml1 "$f" && sed -i '' -E '/<key>(ssid|password)<\/key>/{n;s#<string>.*</string>#<string></string>#;}' "$f"
+  done
+  left=""
+  for k in SystemSerialNumber MLB SystemUUID; do
+    v=$(plutil -extract PlatformInfo.Generic.$k raw -o - "$c") || left=1
+    [ -n "$v" ] && left=1
+  done
+  [ "$(plutil -extract PlatformInfo.Generic.ROM raw -o - "$c")" = AAAAAAAA ] || left=1
+  [ -n "$left" ] && { rm -rf "$o"; say_ "Could not blank the serials. Public copy deleted."; return; }
+  say_ "Saved to your Desktop with serials and itlwm Wi-Fi entries blanked. Check it yourself before sharing."
+}
+
+report() {
+  f="$HOME/Desktop/hack-report.txt"
+  { sw_vers; nvram boot-args; kmutil showloaded 2>/dev/null | grep -v com.apple; system_profiler SPDisplaysDataType SPAudioDataType SPBluetoothDataType; } > "$f" 2>&1
+  open -e "$f"
+}
+
+update_kext() {
+  src=$(osascript -e 'POSIX path of (choose file with prompt "Choose the NEW version of a .kext" of type {"kext"})' 2>/dev/null) || return
+  src=${src%/}; name=$(basename "$src")
+  [ -d "$OC/Kexts/$name" ] || { say_ "$name is not installed. Use Add a kext."; return; }
+  yes_ "Replace $name? The old one is saved to your Desktop." || return
+  mv_to="$HOME/Desktop/$name.old-$(date +%H%M%S)"
+  cp -R "$OC/Kexts/$name" "$mv_to" || { say_ "Backup failed."; return; }
+  if cp -R "$src" "$OC/Kexts/$name.new"; then rm -rf "$OC/Kexts/$name"; mv "$OC/Kexts/$name.new" "$OC/Kexts/$name"; say_ "Updated $name."
+  else rm -rf "$OC/Kexts/$name.new"; say_ "Copy failed. Old kext kept."; fi
+}
+
+versions() {
+  out=""; for k in "$OC"/Kexts/*.kext; do
+    v=$(plutil -extract CFBundleShortVersionString raw -o - "$k/Contents/Info.plist" 2>/dev/null)
+    out="$out$(basename "$k" .kext)  ${v:-?}"$'\n'
+  done; say_ "$out"
+}
+
+acpi() {
+  n=$(get ACPI.Add); list=(); i=0
+  while [ $i -lt $n ]; do
+    s=OFF; [ "$(get ACPI.Add.$i.Enabled)" = true ] && s=ON
+    list+=("$i: [$s] $(get ACPI.Add.$i.Path)"); i=$((i+1))
+  done
+  c=$(pick "Switch an ACPI file. A wrong one can stop booting." "${list[@]}"); [ -z "$c" ] && return
+  i=${c%%:*}; v=YES; [ "$(get ACPI.Add.$i.Enabled)" = true ] && v=NO
+  yes_ "Change $(get ACPI.Add.$i.Path)?" && edit ACPI.Add.$i.Enabled -bool $v
+}
+
+boot_menu() {
+  c=$(pick "OpenCore boot menu:" "Show menu" "Hide menu" "Wait 5 seconds" "Wait 15 seconds" "Wait until I choose")
+  case "$c" in
+    Show*) edit Misc.Boot.ShowPicker -bool YES;;
+    Hide*) yes_ "Hide the menu? Picking another drive gets harder." && edit Misc.Boot.ShowPicker -bool NO;;
+    *5*) edit Misc.Boot.Timeout -integer 5;;
+    *15*) edit Misc.Boot.Timeout -integer 15;;
+    *until*) edit Misc.Boot.Timeout -integer 0;;
+  esac
+}
+
+downloads() {
+  c=$(pick "Open an official download page:" acidanthera/OpenCorePkg acidanthera/Lilu acidanthera/VirtualSMC acidanthera/AppleALC acidanthera/WhateverGreen b00t0x/WhateverXe b00t0x/WhateverXe-Graphics laobamac/SimpleHDA OpenIntelWireless/itlwm OpenIntelWireless/HeliPort OpenIntelWireless/IntelBluetoothFirmware retropineaple/ForbiddenItlwm corpnewt/ProperTree)
+  [ -n "$c" ] && open "https://github.com/$c/releases"
+}
+
+full_backup() {
+  o="$HOME/Desktop/EFI-full-backup-$(date +%Y%m%d-%H%M%S)"
+  cp -R "$(dirname "$OC")" "$o" && say_ "Saved to your Desktop. It contains your serials, so keep it private."
+}
+
+unmount_efi() {
+  dev=$(df "$OC" | awk 'NR==2{print $1}')
+  diskutil unmount "$dev" >/dev/null && rm -f "$S" && say_ "EFI unmounted." || say_ "Could not unmount. Close Finder windows and retry."
+}
+
+compare() {
+  list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$(basename "$f")"); done
+  [ ${#list[@]} -eq 0 ] && { say_ "No backups yet."; return; }
+  b=$(pick "Compare current config with:" "${list[@]}"); [ -z "$b" ] && return
+  f="${TMPDIR:-/tmp}/efi-diff.txt"; diff -u "$OC/$b" "$CFG" > "$f" && say_ "No differences." || open -e "$f"
+}
+
+unused() {
+  used=""; n=$(get Kernel.Add); i=0
+  while [ $i -lt $n ]; do p=$(get Kernel.Add.$i.BundlePath); used="$used|${p%%/*}|"; i=$((i+1)); done
+  list=""; for k in "$OC"/Kexts/*.kext; do b=$(basename "$k"); case "$used" in *"|$b|"*) ;; *) list="$list$b"$'\n';; esac; done
+  [ -z "$list" ] && { say_ "No unused kexts."; return; }
+  yes_ "Move these unlisted kexts to your Desktop?"$'\n'"$list" || return
+  o="$HOME/Desktop/unused-kexts-$(date +%H%M%S)"; mkdir -p "$o" || return
+  printf '%s' "$list" | while read -r b; do cp -R "$OC/Kexts/$b" "$o/" && rm -rf "$OC/Kexts/$b"; done
+  say_ "Moved."
+}
+
+junk() {
+  yes_ "Delete hidden macOS clutter (._ files and .DS_Store) from this EFI?" || return
+  find "$(dirname "$OC")" \( -name '._*' -o -name .DS_Store \) -type f -delete && say_ "Cleaned."
+}
+
+disks() { f="${TMPDIR:-/tmp}/disks.txt"; diskutil list > "$f"; open -e "$f"; }
+
+eject() {
+  d=$(df "$OC" | awk 'NR==2{print $1}')
+  [ "$(diskutil info "$d" | sed -n 's/^ *Device Location: *//p')" = External ] || { say_ "The chosen drive is not a USB."; return; }
+  diskutil eject "${d%s*}" >/dev/null && rm -f "$S" && say_ "Safe to unplug." || say_ "Could not eject. Close open files and retry."
+}
+
+restart() { yes_ "Restart now? Save your work first." && osascript -e 'tell application "System Events" to restart'; }
+
+show_() { f="${TMPDIR:-/tmp}/efi-$1.txt"; cat > "$f"; open -e "$f"; }
+panics() { { ls -t /Library/Logs/DiagnosticReports/*.panic 2>/dev/null | head -3 | while read -r p; do echo "== $p"; head -60 "$p"; done; } | { t=$(cat); echo "${t:-No saved panic reports found.}"; } | show_ panics; }
+gpu() { { system_profiler SPDisplaysDataType; echo "Loaded graphics kexts:"; kmutil showloaded 2>/dev/null | grep -iE 'whatever|noot|IntelTGL|IntelICL'; } | show_ gpu; }
+codec() { { ioreg -l -w0 | grep -E '"IOHDACodec(VendorID|RevisionID)"' | sort -u; system_profiler SPAudioDataType; } | show_ audio; }
+
+case "$1" in
+  tools) exec /bin/bash "$(dirname "$0")/tools.sh";;
+  linux) exec /bin/bash "$(dirname "$0")/linux.sh";;
+  panics) panics; exit;;
+  gpu) gpu; exit;;
+  codec) codec; exit;;
+  disks) disks; exit;;
+  restart) restart; exit;;
+  downloads) downloads; exit;;
+  drive) open_drive; echo "$CFG" > "$S"; say_ "Drive selected."; exit;;
+  guide) open -e "$(dirname "$0")/GUIDE.txt"; exit;;
+  report) report; exit;;
+esac
+CFG=$(cat "$S" 2>/dev/null); [ -f "$CFG" ] || { say_ "Press 'Mount and choose drive' first."; exit; }
+OC=$(dirname "$CFG")
+case "$1" in
+  folder) open "$OC";;
+  *) "$1";;
+esac

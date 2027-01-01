@@ -1,0 +1,16 @@
+HOW TO MOUNT THE EFI PARTITION
+
+1. Open Terminal.
+2. Type:  diskutil list
+3. Find the line that says EFI. "internal" is your laptop drive,
+   "external" is your USB. Note its name, for example disk0s1.
+4. Type (with your number):  sudo diskutil mount disk0s1
+5. Enter your password (it stays invisible). EFI appears in Finder.
+6. When done:  diskutil unmount disk0s1
+
+SAFETY
+- Test changes on a USB first and keep a second, working USB.
+- A wrong kext or option can stop macOS booting. If it does, boot the
+  rescue USB and copy a config-backup file back to config.plist.
+- Only add kexts from their official project pages.
+- Never share config.plist without removing your serial numbers.

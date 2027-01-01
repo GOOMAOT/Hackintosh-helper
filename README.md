@@ -42,3 +42,11 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 - Adding, updating or removing kext files can't be undone with **Restore config**, so use **Back up EFI** first.
 - **Public copy** blanks serial numbers and itlwm Wi-Fi entries. Check the result yourself before sharing it.
 - A wrong kext or option can stop macOS from booting. Use at your own risk.
+
+## Linux apps
+
+**Linux apps** opens a Linux terminal in a virtual machine using [Lima](https://lima-vm.io) (`brew install lima`). For desktop apps it links to [UTM](https://mac.getutm.app). Virtualization must be on in your BIOS.
+
+## Open source
+
+Source code is in `app/`; build with `./build.sh`. See [CONTRIBUTING](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

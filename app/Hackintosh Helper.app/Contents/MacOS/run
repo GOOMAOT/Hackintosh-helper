@@ -1,0 +1,4 @@
+#!/bin/bash
+R="$(cd "$(dirname "$0")/../Resources" && pwd)"
+rm -f "${TMPDIR:-/tmp}/efitoolbox.state"
+exec osascript -l JavaScript "$R/gui.js" "$R"
