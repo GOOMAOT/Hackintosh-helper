@@ -8,18 +8,15 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 
 ## Features
 
-| Area | What you can do |
-| --- | --- |
-| Drive | Mount and choose an EFI, open its folder, unmount, eject a USB, list disks |
-| Kexts & ACPI | Switch on or off, add or update kexts, see versions, move unused kexts out |
-| Settings | Graphics boot options, audio layout, boot-args, boot menu, boot options, quirks, remove boot-args, drivers, OpenCore tools |
-| Actions | 56 changes to Finder, Dock, screenshots, sleep and services |
-| Extras | Task monitor with live graphs and End task, SMBIOS maker, undo, rescue USB check, hardware check |
-| Preview | Config changes are shown before saving |
-| Safety | Scan and fix, Check for missing files, back up, restore, compare, clean macOS clutter, trim old backups, zip backup |
-| Diagnostics | Crash logs, graphics status, audio chip |
-| Share & help | Copy USB EFI to internal drive, make a public copy, system report, official downloads, mount guide, restart |
-| More tools | 400 read-only checks, a self-test, plus a combined report for hardware, storage, power, security and your config |
+- Retro 1998-style window; every menu and message uses the same look
+- Home screen: one scrolling list of 58 important tools, each explained
+- Search bar covering all 134 tools
+- Task Manager: CPU, memory, graphics and network use, programs list, End Task
+- CPU temperature, if `osx-cpu-temp` is installed (`brew install osx-cpu-temp`) and SMCProcessor.kext is loaded
+- EFI tools: choose a drive, scan and fix, kexts, boot-args, backups and undo
+- Self-test
+
+File pickers and the password prompt are still the standard macOS ones.
 
 ## Requirements
 
@@ -35,8 +32,8 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 
 ## First use
 
-1. Click **Choose drive** and pick your USB's EFI.
-2. Click **Back up EFI**.
+1. Click **Choose my drive** and pick your USB's EFI.
+2. Click **Back up my EFI**.
 3. Change one thing at a time, then reboot and test.
 
 ## Safety and privacy

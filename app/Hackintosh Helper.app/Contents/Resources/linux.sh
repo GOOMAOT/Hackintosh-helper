@@ -1,8 +1,9 @@
 #!/bin/bash
 # Run Linux apps inside a virtual machine (Lima for commands, UTM for desktops).
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
-say_() { osascript -e 'on run a' -e 'display dialog (item 1 of a) buttons {"OK"} default button 1 with title "Hackintosh Helper"' -e 'end run' "$1" >/dev/null; }
-c=$(osascript -e 'set r to choose from list {"Open a Linux terminal", "Stop the Linux machine", "Get UTM (Linux desktop apps)"} with prompt "Linux apps" with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r')
+UI="$(cd "$(dirname "$0")" && pwd)/app.js"
+say_() { osascript -l JavaScript "$UI" dialog info "$1" >/dev/null; }
+c=$(osascript -l JavaScript "$UI" dialog list "Linux apps" "Open a Linux terminal" "Stop the Linux machine" "Get UTM (Linux desktop apps)")
 [ -z "$c" ] && exit 0
 case "$c" in
   Get*) open "https://mac.getutm.app"; exit;;

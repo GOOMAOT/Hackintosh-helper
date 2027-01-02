@@ -1,9 +1,12 @@
 #!/bin/bash
 T="Hackintosh Helper"
 G='NVRAM.Add.7C436110-AB2A-4BBB-A880-FE41995C9F82.boot-args'
-say_() { osascript -e 'on run a' -e 'display dialog (item 1 of a) buttons {"OK"} default button 1 with title "Hackintosh Helper"' -e 'end run' "$1" >/dev/null; }
-yes_() { [ "$(osascript -e 'on run a' -e 'return button returned of (display dialog (item 1 of a) buttons {"No","Yes"} default button "No" with title "Hackintosh Helper")' -e 'end run' "$1")" = Yes ]; }
-pick() { osascript -e 'on run a' -e 'set r to choose from list (rest of a) with prompt (item 1 of a) with title "Hackintosh Helper"' -e 'if r is false then return ""' -e 'return item 1 of r' -e 'end run' "$@"; }
+UI="$(cd "$(dirname "$0")" && pwd)/app.js"
+ui() { osascript -l JavaScript "$UI" dialog "$@"; }
+say_() { ui info "$1" >/dev/null; }
+yes_() { [ "$(ui confirm "$1")" = Yes ]; }
+pick() { ui list "$@"; }
+view() { ui view "$1" >/dev/null; }
 get() { plutil -extract "$1" raw -o - "$CFG" 2>/dev/null; }
 mnt() { diskutil info "$1" | sed -n 's/^ *Mount Point: *//p'; }
 
@@ -252,19 +255,6 @@ hardware_check() {
   say_ "$out"
 }
 
-monitor() { osascript -l JavaScript "$(dirname "$0")/monitor.js"; }
-
-extras() {
-  c=$(pick "Extras" "Hardware monitor" "SMBIOS maker" "Undo last change" "Rescue USB check" "Hardware check"); [ -z "$c" ] && return
-  case "$c" in
-    Hardware\ monitor) monitor;;
-    Hardware\ check) hardware_check;;
-    *) CFG=$(cat "$S" 2>/dev/null); [ -f "$CFG" ] || { say_ "Choose a drive first."; return; }
-       OC=$(dirname "$CFG")
-       case "$c" in SMBIOS*) smbios;; Undo*) undo;; Rescue*) rescue_check;; esac;;
-  esac
-}
-
 prune() {
   list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$f"); done
   n=$((${#list[@]}-5)); [ $n -le 0 ] && { say_ "5 or fewer backups. Nothing removed."; return; }
@@ -274,7 +264,7 @@ prune() {
 }
 
 bootargs() {
-  new=$(osascript -e 'on run a' -e 'return text returned of (display dialog "Edit boot-args:" default answer (item 1 of a) with title "Hackintosh Helper")' -e 'end run' "$(get "$G")") || return
+  new=$(ui input "Edit boot-args (startup options):" "$(get "$G")"); [ -n "$new" ] || return
   edit "$G" -string "$new"
 }
 
@@ -330,7 +320,7 @@ public_copy() {
 report() {
   f="$HOME/Desktop/hack-report.txt"
   { sw_vers; nvram boot-args; kmutil showloaded 2>/dev/null | grep -v com.apple; system_profiler SPDisplaysDataType SPAudioDataType SPBluetoothDataType; } > "$f" 2>&1
-  open -e "$f"
+  view "$f"
 }
 
 update_kext() {
@@ -392,7 +382,7 @@ compare() {
   list=(); for f in "$OC"/config-backup-*.plist; do [ -f "$f" ] && list+=("$(basename "$f")"); done
   [ ${#list[@]} -eq 0 ] && { say_ "No backups yet."; return; }
   b=$(pick "Compare current config with:" "${list[@]}"); [ -z "$b" ] && return
-  f="${TMPDIR:-/tmp}/efi-diff.txt"; diff -u "$OC/$b" "$CFG" > "$f" && say_ "No differences." || open -e "$f"
+  f="${TMPDIR:-/tmp}/efi-diff.txt"; diff -u "$OC/$b" "$CFG" > "$f" && say_ "No differences." || view "$f"
 }
 
 unused() {
@@ -411,7 +401,7 @@ junk() {
   find "$(dirname "$OC")" \( -name '._*' -o -name .DS_Store \) -type f -delete && say_ "Cleaned."
 }
 
-disks() { f="${TMPDIR:-/tmp}/disks.txt"; diskutil list > "$f"; open -e "$f"; }
+disks() { f="${TMPDIR:-/tmp}/disks.txt"; diskutil list > "$f"; view "$f"; }
 
 eject() {
   d=$(df "$OC" | awk 'NR==2{print $1}')
@@ -421,27 +411,70 @@ eject() {
 
 restart() { yes_ "Restart now? Save your work first." && osascript -e 'tell application "System Events" to restart'; }
 
-show_() { f="${TMPDIR:-/tmp}/efi-$1.txt"; cat > "$f"; open -e "$f"; }
+show_() { f="${TMPDIR:-/tmp}/efi-$1.txt"; cat > "$f"; view "$f"; }
 panics() { { ls -t /Library/Logs/DiagnosticReports/*.panic 2>/dev/null | head -3 | while read -r p; do echo "== $p"; head -60 "$p"; done; } | { t=$(cat); echo "${t:-No saved panic reports found.}"; } | show_ panics; }
 gpu() { { system_profiler SPDisplaysDataType; echo "Loaded graphics kexts:"; kmutil showloaded 2>/dev/null | grep -iE 'whatever|noot|IntelTGL|IntelICL'; } | show_ gpu; }
 codec() { { ioreg -l -w0 | grep -E '"IOHDACodec(VendorID|RevisionID)"' | sort -u; system_profiler SPAudioDataType; } | show_ audio; }
 
+explain_args() {
+  out=""; set -f
+  for a in $(get "$G"); do
+    case "$a" in
+      -v) d="Shows text while starting, useful for finding problems.";;
+      keepsyms=1) d="Makes crash reports readable.";;
+      debug=*) d="Debug behaviour, often keeps the crash screen visible.";;
+      alcid=*) d="Audio layout number for AppleALC.";;
+      shdaid=*) d="Audio layout number for SimpleHDA.";;
+      -liludbgall) d="Extra logging from Lilu plugins.";;
+      -igfxdvmt) d="Intel laptop graphics memory fix.";;
+      npci=*) d="PCI setting used on some desktop boards.";;
+      agdpmod=*) d="Fixes a black screen on some AMD cards.";;
+      -wegnoegpu) d="Turns off the extra graphics card.";;
+      -igfxvesa|-radvesa|nv_disable=1) d="Runs graphics without acceleration, for troubleshooting.";;
+      amfi_get_out_of_my_way=*) d="Turns off a macOS security check. Lowers security.";;
+      *) d="Not in this app's list. Look it up before changing it.";;
+    esac
+    out="$out$a"$'\n'"   $d"$'\n'
+  done; set +f
+  say_ "${out:-You have no boot-args set.}"
+}
+
+checkup() {
+  loaded=$(kmutil showloaded 2>/dev/null); out="CHECK UP"$'\n\n'
+  for k in Lilu VirtualSMC; do
+    if echo "$loaded" | grep -qi "$k"; then out="${out}OK    $k is running."$'\n'; else out="${out}LOOK  $k is not running."$'\n'; fi
+  done
+  if system_profiler SPDisplaysDataType | grep -qi metal; then out="${out}OK    Graphics acceleration is reported."$'\n'; else out="${out}LOOK  No graphics acceleration reported."$'\n'; fi
+  if system_profiler SPAudioDataType | grep -qi output; then out="${out}OK    A sound output was found."$'\n'; else out="${out}LOOK  No sound output found. Try another audio layout."$'\n'; fi
+  if networksetup -listallhardwareports | grep -q 'en0'; then out="${out}OK    A network adapter was found."$'\n'; else out="${out}LOOK  No network adapter found."$'\n'; fi
+  free=$(df -g / | awk 'NR==2{print $4}')
+  if [ "${free:-0}" -ge 20 ]; then out="${out}OK    ${free} GB free."$'\n'; else out="${out}LOOK  Only ${free} GB free."$'\n'; fi
+  say_ "$out"$'\n'"These are quick checks, not a guarantee."
+}
+
+explain_crash() {
+  p=$(ls -t /Library/Logs/DiagnosticReports/*.panic 2>/dev/null | head -1)
+  [ -z "$p" ] && { say_ "No saved kernel panic found."; return; }
+  k=$(grep -oiE '(Lilu|VirtualSMC|WhateverGreen|WhateverXe|AppleALC|itlwm|AirportItlwm|IntelMausi|NootedRed|NootedGreen|RealtekCardReader|RealtekRTL[0-9]+|VoodooPS2|VoodooI2C|USBToolBox|IOBluetoothFamily|AppleIntel[A-Za-z]+|AMDRadeon[A-Za-z0-9]+)' "$p" | sort -u | head -8)
+  say_ "Newest crash: $(basename "$p")"$'\n\n'"Drivers named in it (a clue, not proof of the cause):"$'\n'"${k:-none I recognise}"
+}
+
 case "$1" in
-  tools) exec /bin/bash "$(dirname "$0")/tools.sh";;
+  checkup|explain_crash) "$1"; exit;;
+esac
+case "$1" in
   linux) exec /bin/bash "$(dirname "$0")/linux.sh";;
-  actions) exec /bin/bash "$(dirname "$0")/actions.sh";;
   panics) panics; exit;;
   gpu) gpu; exit;;
   codec) codec; exit;;
   disks) disks; exit;;
   restart) restart; exit;;
-  extras) extras; exit;;
   downloads) downloads; exit;;
   drive) open_drive; echo "$CFG" > "$S"; say_ "Drive selected."; exit;;
-  guide) open -e "$(dirname "$0")/GUIDE.txt"; exit;;
+  guide) view "$(dirname "$0")/GUIDE.txt"; exit;;
   report) report; exit;;
 esac
-CFG=$(cat "$S" 2>/dev/null); [ -f "$CFG" ] || { say_ "Press 'Mount and choose drive' first."; exit; }
+CFG=$(cat "$S" 2>/dev/null); [ -f "$CFG" ] || { say_ "Use Choose my drive first."; exit; }
 OC=$(dirname "$CFG")
 case "$1" in
   folder) open "$OC";;

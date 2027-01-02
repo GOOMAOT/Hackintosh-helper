@@ -1,0 +1,134 @@
+Start Here@@efi@@Choose my drive@@Do this first. Picks which EFI (your USB or internal drive) the app works on.@@drive@@home
+Start Here@@efi@@Check up my Hackintosh@@Looks at the important things and tells you in plain words what seems wrong.@@checkup@@home
+Start Here@@efi@@Scan and fix my EFI@@Finds missing files and clutter, shows them, then asks before fixing.@@scanfix@@home
+Start Here@@efi@@Back up my EFI@@Copies your whole EFI to the Desktop. Do this before changing anything.@@full_backup@@home
+Start Here@@efi@@Check my rescue USB@@Checks that your spare USB has the main boot files.@@rescue_check@@home
+Start Here@@efi@@How to mount EFI@@A short guide to finding the hidden EFI partition.@@guide@@home
+My EFI@@efi@@Open EFI folder@@Shows the OpenCore folder in Finder.@@folder@@home
+My EFI@@efi@@Health check@@Looks for missing kexts and a damaged config file.@@health@@home
+My EFI@@efi@@Turn kexts on or off@@Kexts are drivers. Switch one without editing files by hand.@@kexts@@home
+My EFI@@efi@@Add a kext@@Copies a new driver into your EFI. It starts switched off.@@add_kext@@home
+My EFI@@efi@@Update a kext@@Swaps a driver for a newer copy and keeps the old one on your Desktop.@@update_kext@@home
+My EFI@@efi@@Kext versions@@Lists every driver and its version number.@@versions@@home
+My EFI@@efi@@Remove unused kexts@@Moves drivers your config does not use to the Desktop.@@unused
+My EFI@@efi@@ACPI files on or off@@ACPI files describe your motherboard to macOS.@@acpi
+My EFI@@efi@@Drivers on or off@@OpenCore drivers, loaded before macOS starts.@@drivers
+My EFI@@efi@@OpenCore tools on or off@@Extra tools in the boot menu.@@oc_tools
+My EFI@@efi@@Quirks on or off@@Advanced switches. Only change one if a guide tells you to.@@quirks
+My EFI@@efi@@Boot and debug options@@Show or hide the boot menu and logging switches.@@options@@home
+My EFI@@efi@@Boot menu settings@@How long OpenCore waits before starting.@@boot_menu@@home
+My EFI@@efi@@Explain my boot-args@@Says what each of your startup options means.@@explain_args@@home
+My EFI@@efi@@Edit boot-args@@Change the startup options as text.@@bootargs@@home
+My EFI@@efi@@Remove a boot-arg@@Pick one startup option to delete.@@remove_arg
+My EFI@@efi@@Graphics boot options@@Common switches for screen problems.@@graphics@@home
+My EFI@@efi@@Audio layout@@Try another layout number if you have no sound.@@layout@@home
+My EFI@@efi@@Make SMBIOS serials@@Gives your Hackintosh a Mac model and serial. Needs macserial.@@smbios@@home
+My EFI@@efi@@Undo last config change@@Brings back the newest config backup.@@undo@@home
+My EFI@@efi@@Restore a config backup@@Choose which older config to bring back.@@restore@@home
+My EFI@@efi@@Compare with a backup@@Shows what changed in your config.@@compare@@home
+My EFI@@efi@@Zip my EFI@@Saves your EFI as one zip file.@@zip_backup@@home
+My EFI@@efi@@Trim old backups@@Keeps only the five newest config backups.@@prune
+My EFI@@efi@@Copy USB EFI to internal@@Once your USB boots well, lets the computer start without it.@@to_internal@@home
+My EFI@@efi@@Make a shareable copy@@Copies your EFI with serials blanked, for asking for help.@@public_copy@@home
+My EFI@@efi@@Clean hidden junk files@@Removes the ._ and .DS_Store clutter.@@junk@@home
+My EFI@@efi@@Unmount EFI@@Closes the EFI partition safely.@@unmount_efi@@home
+My EFI@@efi@@Eject USB@@Makes the USB safe to unplug.@@eject@@home
+Fix Problems@@efi@@Explain my last crash@@Reads the newest kernel panic and names drivers mentioned in it.@@explain_crash@@home
+Fix Problems@@efi@@Read crash logs@@The full text of recent kernel panics.@@panics@@home
+Fix Problems@@efi@@Check graphics@@Shows your graphics card and graphics drivers.@@gpu@@home
+Fix Problems@@efi@@Check audio chip@@Finds your sound chip number, used to pick a layout.@@codec@@home
+Fix Problems@@efi@@Make a help report@@One report to share when asking for help. Check it first.@@report@@home
+Fix Problems@@efi@@Official downloads@@Opens the real download pages for common kexts.@@downloads@@home
+Fix Problems@@see@@Is my graphics accelerated@@Metal support listed means graphics acceleration works.@@system_profiler SPDisplaysDataType | grep -iE 'chipset|vram|metal|resolution'@@home
+Fix Problems@@see@@Sound devices@@If nothing is listed here, macOS sees no sound card.@@system_profiler SPAudioDataType@@home
+Fix Problems@@see@@Are key kexts loaded@@Lilu and VirtualSMC should appear on most Hackintoshes.@@kmutil showloaded 2>/dev/null | grep -iE 'lilu|virtualsmc|whatever|applealc|noot|simplehda'@@home
+Fix Problems@@see@@All added kexts running@@Every driver loaded that is not made by Apple.@@kmutil showloaded 2>/dev/null | grep -v com.apple
+Fix Problems@@see@@Why did it shut down@@macOS records a code for the last shutdowns. 5 is normal.@@log show --last 1d --predicate 'eventMessage contains "Previous shutdown cause"' | tail -10@@home
+Fix Problems@@see@@Recent restarts@@When the computer last restarted.@@last reboot | head -10
+Fix Problems@@see@@Apps that crashed@@Names of recent app crash reports.@@ls -t "$HOME/Library/Logs/DiagnosticReports" | head -20
+Fix Problems@@see@@USB devices seen@@Missing ports here often means USB mapping is needed.@@system_profiler SPUSBDataType@@home
+Fix Problems@@see@@Bluetooth status@@Shows if Bluetooth is detected and what is paired.@@system_profiler SPBluetoothDataType@@home
+Fix Problems@@see@@Security settings SIP@@Shows whether System Integrity Protection is on.@@csrutil status
+Fix Problems@@see@@Boot-args in use now@@The startup options macOS actually received.@@nvram boot-args
+Fix Problems@@see@@OpenCore version running@@Which OpenCore started this Mac.@@nvram 4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102:opencore-version
+Fix Problems@@admin@@Restart the sound system@@Fixes sound that stopped after sleep.@@killall coreaudiod@@home
+Fix Problems@@admin@@Refresh internet names (DNS)@@Helps when websites will not load.@@dscacheutil -flushcache; killall -HUP mDNSResponder@@home
+Fix Problems@@admin@@Rebuild Spotlight search@@Fixes search that cannot find files. Takes a while.@@mdutil -E /@@home
+Fix Problems@@do@@Restart Finder@@Fixes a frozen desktop.@@killall Finder
+Fix Problems@@do@@Restart the Dock@@Fixes a stuck Dock.@@killall Dock
+Fix Problems@@do@@Restart the menu bar@@Fixes stuck menu bar icons.@@killall SystemUIServer
+Fix Problems@@efi@@Restart the computer@@Save your work first.@@restart@@home
+Fix Problems@@efi@@Linux apps@@Run Linux inside a virtual machine.@@linux@@home
+Hardware@@see@@My computer@@Processor, memory and the Mac model macOS thinks this is.@@system_profiler SPHardwareDataType@@home
+Hardware@@see@@Processor name@@The exact CPU in this computer.@@sysctl -n machdep.cpu.brand_string@@home
+Hardware@@see@@Processor cores@@Real cores and threads.@@sysctl hw.physicalcpu hw.logicalcpu
+Hardware@@see@@Memory sticks@@Size and speed of your RAM.@@system_profiler SPMemoryDataType@@home
+Hardware@@see@@Graphics and screens@@Graphics card, video memory and displays.@@system_profiler SPDisplaysDataType
+Hardware@@see@@Disks and partitions@@Every drive and its parts.@@diskutil list@@home
+Hardware@@see@@Free space@@How full each volume is.@@df -h@@home
+Hardware@@see@@NVMe drives@@Details of NVMe SSDs.@@system_profiler SPNVMeDataType
+Hardware@@see@@SATA drives@@Details of SATA drives.@@system_profiler SPSerialATADataType
+Hardware@@see@@PCI cards@@Cards on the motherboard.@@system_profiler SPPCIDataType
+Hardware@@see@@Thunderbolt@@Thunderbolt ports and devices.@@system_profiler SPThunderboltDataType
+Hardware@@see@@Camera@@Shows whether a webcam is detected.@@system_profiler SPCameraDataType
+Hardware@@see@@Card reader@@Shows whether the SD reader is detected.@@system_profiler SPCardReaderDataType
+Hardware@@see@@Printers@@Printers set up on this computer.@@lpstat -p
+Hardware@@see@@macOS version@@Which macOS you are running.@@sw_vers
+Hardware@@see@@Virtualization support@@1 means virtual machines can run.@@sysctl -n kern.hv_support
+Network@@see@@Is the internet working@@Sends four test messages to Apple.@@ping -c 4 apple.com@@home
+Network@@see@@My local IP address@@Your address on the home network.@@ifconfig | grep 'inet '
+Network@@see@@Network adapters@@Wi-Fi and Ethernet ports macOS can see.@@networksetup -listallhardwareports@@home
+Network@@see@@Wi-Fi details@@Wi-Fi card and current network.@@system_profiler SPAirPortDataType | head -40
+Network@@see@@Ethernet details@@Wired network card.@@system_profiler SPEthernetDataType
+Network@@see@@DNS settings@@Which servers turn names into addresses.@@scutil --dns | head -30
+Network@@see@@Router and routes@@Where your traffic goes.@@netstat -rn | head -25
+Network@@see@@Programs waiting for connections@@Apps listening on the network.@@lsof -nP -iTCP -sTCP:LISTEN
+Network@@see@@Firewall status@@Shows if the firewall is on.@@/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
+Network@@see@@Proxy settings@@Shows any proxy in use.@@scutil --proxy
+Sleep and Power@@see@@Sleep settings@@All current sleep and power settings.@@pmset -g@@home
+Sleep and Power@@see@@What is keeping it awake@@Programs blocking sleep.@@pmset -g assertions@@home
+Sleep and Power@@see@@Sleep and wake history@@When it slept and what woke it.@@pmset -g log | grep -E ' (Sleep|Wake) ' | tail -40@@home
+Sleep and Power@@see@@Battery@@Charge and power source.@@pmset -g batt
+Sleep and Power@@see@@Heat warnings@@Says if macOS is slowing down because of heat.@@pmset -g therm
+Sleep and Power@@admin@@Hibernation off (good for Hackintosh)@@Stops a common cause of failed wake-up.@@pmset -a hibernatemode 0@@home
+Sleep and Power@@admin@@Hibernation back to normal@@Restores the usual laptop setting.@@pmset -a hibernatemode 3
+Sleep and Power@@admin@@Power Nap off@@Stops background wake-ups.@@pmset -a powernap 0
+Sleep and Power@@admin@@Power Nap on@@Allows background updates during sleep.@@pmset -a powernap 1
+Sleep and Power@@admin@@Proximity wake off@@Stops nearby devices waking the computer.@@pmset -a proximitywake 0
+Sleep and Power@@admin@@Proximity wake on@@Lets nearby devices wake it.@@pmset -a proximitywake 1
+Sleep and Power@@admin@@Network keep-alive off@@Reduces random wake-ups.@@pmset -a tcpkeepalive 0
+Sleep and Power@@admin@@Network keep-alive on@@Normal setting.@@pmset -a tcpkeepalive 1
+Sleep and Power@@admin@@Wake from network off@@Only the keyboard or power button wakes it.@@pmset -a womp 0
+Sleep and Power@@admin@@Wake from network on@@Allows waking over the network.@@pmset -a womp 1
+Sleep and Power@@do@@Turn the screen off now@@Sleeps the display only.@@pmset displaysleepnow@@home
+Sleep and Power@@do@@Sleep now@@A quick way to test sleep and wake.@@pmset sleepnow
+Tweaks@@do@@Show hidden files@@Finder shows files that are normally hidden.@@defaults write com.apple.finder AppleShowAllFiles -bool true; killall Finder@@home
+Tweaks@@do@@Hide hidden files@@Back to normal.@@defaults write com.apple.finder AppleShowAllFiles -bool false; killall Finder
+Tweaks@@do@@Show file extensions@@Shows .txt, .app and so on.@@defaults write -g AppleShowAllExtensions -bool true; killall Finder
+Tweaks@@do@@Hide file extensions@@Back to normal.@@defaults write -g AppleShowAllExtensions -bool false; killall Finder
+Tweaks@@do@@Finder path bar on@@Shows where you are at the bottom.@@defaults write com.apple.finder ShowPathbar -bool true; killall Finder
+Tweaks@@do@@Finder path bar off@@Hides it.@@defaults write com.apple.finder ShowPathbar -bool false; killall Finder
+Tweaks@@do@@Folders first@@Lists folders above files.@@defaults write com.apple.finder _FXSortFoldersFirst -bool true; killall Finder
+Tweaks@@do@@Auto-hide the Dock@@More room on screen.@@defaults write com.apple.dock autohide -bool true; killall Dock
+Tweaks@@do@@Always show the Dock@@Back to normal.@@defaults write com.apple.dock autohide -bool false; killall Dock
+Tweaks@@do@@Dock on the left@@Moves the Dock.@@defaults write com.apple.dock orientation left; killall Dock
+Tweaks@@do@@Dock at the bottom@@Moves the Dock back.@@defaults write com.apple.dock orientation bottom; killall Dock
+Tweaks@@do@@Screenshots as JPG@@Smaller picture files.@@defaults write com.apple.screencapture type jpg; killall SystemUIServer
+Tweaks@@do@@Screenshots as PNG@@The normal format.@@defaults write com.apple.screencapture type png; killall SystemUIServer
+Tweaks@@do@@No junk files on USB drives@@Stops .DS_Store files on USB sticks.@@defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
+Tweaks@@do@@Key repeat when holding@@Holding a key repeats it. Log out to apply.@@defaults write -g ApplePressAndHoldEnabled -bool false
+Hardware@@see@@Mac model in use@@The Mac model your Hackintosh is pretending to be.@@sysctl -n hw.model
+Hardware@@see@@How long it has been on@@Time since the last restart.@@uptime
+Hardware@@see@@Biggest apps@@Which apps take the most space.@@du -sh /Applications/* 2>/dev/null | sort -hr | head -15
+Hardware@@see@@Downloads folder size@@Space used by your downloads.@@du -sh "$HOME/Downloads"
+Hardware@@see@@Installed apps@@Everything in the Applications folder.@@ls /Applications
+Hardware@@see@@macOS updates available@@Check this, then read a Hackintosh guide before updating.@@softwareupdate -l
+Fix Problems@@see@@Is the startup disk healthy@@macOS checks the disk without changing it.@@diskutil verifyVolume /
+Fix Problems@@see@@Drive health SMART@@Verified means the drive reports no failure.@@diskutil info / | grep -i smart; diskutil info disk0 | grep -i smart
+Fix Problems@@see@@Memory pressure@@Shows if you are running short of RAM.@@memory_pressure | tail -8
+Fix Problems@@see@@Busiest programs@@What is using the processor right now.@@ps -Aro pid,%cpu,comm | head -12
+Fix Problems@@see@@Memory hungry programs@@What is using the most RAM.@@ps -Amo pid,%mem,comm | head -12
+Fix Problems@@see@@Things that start with the Mac@@Background helpers that launch by themselves.@@ls "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons
+Network@@see@@Can it find websites@@Tests turning a web name into an address.@@dscacheutil -q host -a name apple.com
+Tweaks@@do@@Show full folder path in title@@Finder shows where you are.@@defaults write com.apple.finder _FXShowPosixPathInTitle -bool true; killall Finder
+Tweaks@@do@@Hide recent apps in Dock@@A cleaner Dock.@@defaults write com.apple.dock show-recents -bool false; killall Dock
