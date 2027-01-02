@@ -9,9 +9,9 @@ A small Mac app for looking after your OpenCore EFI: kexts, ACPI, boot-args, aud
 ## Features
 
 - Classic Macintosh look for the app, results and messages
-- Home screen: one scrolling list of 58 important tools, each explained
+- Home screen: square boxes for 58 important tools; click one to see what it does
 - Search bar covering all 134 tools
-- Windows 11 style Task Manager: Processes and Performance pages, End task
+- Task Manager in the style of Windows 7 Resource Monitor, with live graphs and End Process
 - CPU temperature, if `osx-cpu-temp` is installed (`brew install osx-cpu-temp`) and SMCProcessor.kext is loaded
 - EFI tools: choose a drive, scan and fix, kexts, boot-args, backups and undo
 - Self-test

@@ -1,4 +1,4 @@
-// Classic Macintosh look for the app and dialogs. The Task Manager alone looks like Windows 11.
+// Version 3 classic Macintosh look. The Task Manager alone is styled like Windows 7 Resource Monitor.
 ObjC.import('Cocoa');
 
 var ui = {};
@@ -171,9 +171,9 @@ function main(res) {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
   menus(app);
-  let shown = [], task = null, taskName = '', ticks = 0;
+  let picked = null, detailPage, dName, dHelp, dWhat, dCmd, dRun, shown = [], task = null, taskName = '', ticks = 0;
   let listScroll, output, search, drive, toolsPage, resultPage, resultTitle;
-  function show(page) { [toolsPage, resultPage].forEach(function (p) { p.hidden = p !== page; }); }
+  function show(page) { [toolsPage, resultPage, detailPage].forEach(function (p) { p.hidden = p !== page; }); }
 
   function result(title, text) { resultTitle.stringValue = title; output.string = text; show(resultPage); }
   function run(cmd, name) {
@@ -206,26 +206,72 @@ function main(res) {
 
   function fill() {
     shown = findTools(tools, search.stringValue.js);
-    const row = 48, height = Math.max(Number(listScroll.contentSize.height), shown.length * row);
-    const doc = view(LW - 18, height);
-    shown.forEach(function (t, i) {
-      const y = height - (i + 1) * row;
-      bevel(doc, 2, y + 2, LW - 22, row - 4, false, rgb(255, 255, 255));
-      const changes = t.kind === 'do' || t.kind === 'admin';
-      label(doc, t.name + (changes ? '  (changes a setting)' : ''), 12, y + 23, LW - 44, 18, 13, true);
-      label(doc, t.help, 12, y + 6, LW - 44, 16, 11);
-      const b = $.NSButton.alloc.initWithFrame($.NSMakeRect(2, y + 2, LW - 22, row - 4));
-      b.transparent = true; b.tag = i; b.target = ui.handler; b.action = 'open:';
-      doc.addSubview(b);
+    const searching = search.stringValue.js.trim() !== '';
+    const S = 132, GAP = 14, COLS = 5, X0 = 12;
+    const groups = [];
+    if (searching) groups.push(['Search results', shown]);
+    else ['Start Here', 'My EFI', 'Fix Problems', 'Hardware', 'Network', 'Sleep and Power', 'Tweaks'].forEach(function (c) {
+      const g = shown.filter(function (t) { return t.cat === c; });
+      if (g.length) groups.push([c, g]);
     });
-    if (!shown.length) label(doc, 'No tool matches your search.', 12, height - 30, 300, 18, 12);
+    const welcome = searching ? 0 : 84;
+    let total = welcome + 10;
+    groups.forEach(function (g) { total += 34 + Math.ceil(g[1].length / COLS) * (S + GAP); });
+    const height = Math.max(Number(listScroll.contentSize.height), total);
+    const doc = view(LW - 18, height);
+    let y = height;
+    if (welcome) {
+      bevel(doc, X0, y - 70, LW - 46, 58, false);
+      const logo = $.NSImageView.alloc.initWithFrame($.NSMakeRect(X0 + 10, y - 65, 48, 48));
+      logo.image = $.NSImage.alloc.initWithContentsOfFile(res + '/icon.png');
+      logo.imageScaling = 3;
+      doc.addSubview(logo);
+      label(doc, 'Welcome to Hackintosh Helper.', X0 + 70, y - 40, LW - 140, 20, 15);
+      label(doc, 'Choose a drive first. Test on a USB.', X0 + 70, y - 62, LW - 140, 18, 11);
+      y -= welcome;
+    }
+    groups.forEach(function (g) {
+      y -= 30;
+      box(doc, X0, y + 9, LW - 46, 1, rgb(0, 0, 0));
+      box(doc, X0 + 12, y, 190, 20, rgb(255, 255, 255));
+      label(doc, g[0], X0 + 12, y + 1, 190, 18, 12).alignment = $.NSTextAlignmentCenter;
+      y -= 4;
+      g[1].forEach(function (t, i) {
+        const x = X0 + (i % COLS) * (S + GAP), by = y - S - Math.floor(i / COLS) * (S + GAP);
+        bevel(doc, x, by, S, S, false);
+        const name = label(doc, t.name, x + 8, by + 30, S - 16, 72, 12);
+        name.cell.wraps = true; name.lineBreakMode = 0; name.alignment = $.NSTextAlignmentCenter;
+        if (t.kind === 'do' || t.kind === 'admin') label(doc, 'changes Mac', x + 8, by + 8, S - 16, 14, 9).alignment = $.NSTextAlignmentCenter;
+        const b = $.NSButton.alloc.initWithFrame($.NSMakeRect(x, by, S, S));
+        b.transparent = true; b.tag = shown.indexOf(t); b.target = ui.handler; b.action = 'open:';
+        b.toolTip = t.help;
+        doc.addSubview(b);
+      });
+      y -= Math.ceil(g[1].length / COLS) * (S + GAP);
+    });
+    if (!shown.length) label(doc, 'No tool matches your search.', X0, height - 30, 300, 18, 12);
     listScroll.documentView = doc;
     doc.scrollPoint($.NSMakePoint(0, height));
   }
+  // the page that opens when a box is clicked
+  function detail(t) {
+    picked = t;
+    const what = t.kind === 'see' ? 'Only reads information. Nothing is changed.'
+      : t.kind === 'efi' ? 'Opens its own steps. It asks before changing your EFI.'
+      : t.kind === 'admin' ? 'Changes a Mac setting. It asks first, then needs your password.'
+      : 'Changes a Mac setting. It asks first.';
+    dName.stringValue = t.name;
+    dHelp.stringValue = t.help;
+    dWhat.stringValue = what;
+    dCmd.stringValue = t.kind === 'efi' ? '' : 'Command: ' + t.cmd;
+    dRun.title = t.kind === 'see' ? 'Show me' : t.kind === 'efi' ? 'Start' : 'Make change';
+    show(detailPage);
+  }
 
-  // ----- Task Manager, Windows 11 style -----
-  const TW = 980, TH = 640;
-  let tm = null, body, filter, tab = 'Processes', res_ = 'CPU', sortBy = 'cpu', selected = null, procs = [], shownProcs = [];
+  // ----- Task Manager: Windows 7 Resource Monitor look, refreshed live -----
+  const TW = 1080, TH = 700, BH = TH - 36;
+  const TABS = ['Overview', 'CPU', 'Memory', 'Disk', 'Network', 'Performance'];
+  let tm = null, body, filter, tab = 'Overview', res_ = 'CPU', sortBy = 'cpu', selected = null, procs = [], shownProcs = [], volumes = [], conns = [];
   const RES = ['CPU', 'Memory', 'GPU', 'Network', 'Disk'];
   const COLOR = { CPU: [17, 125, 187], Memory: [139, 18, 174], GPU: [17, 125, 187], Network: [167, 79, 1], Disk: [77, 166, 12] };
   const data = {};
@@ -260,7 +306,6 @@ function main(res) {
       box(p, x + 1 + i * step, y + tall, step + 0.5, 2, rgb(c[0], c[1], c[2]));
     });
   }
-  // percentage charts run to 100; network and disk scale to their own peak
   function maxOf(r) { return r === 'Network' || r === 'Disk' ? Math.max.apply(null, data[r].hist.concat([r === 'Disk' ? 1 : 100])) : 100; }
 
   let lastNet = null, lastDisk = null;
@@ -300,20 +345,59 @@ function main(res) {
     const df = sh("df -h / | awk 'NR==2{print $2\"|\"$4}'").split('|');
     push('Disk', rate, rate.toFixed(1) + ' MB/s', 'Disk 0', [['Transfer rate', rate.toFixed(1) + ' MB/s'], ['Capacity', df[0] || '?'], ['Free', df[1] || '?']]);
 
+    volumes = sh("df -h | awk 'NR>1 && $1 ~ /^\\/dev/ {m=$9; for(i=10;i<=NF;i++) m=m\" \"$i; print $1\"|\"$2\"|\"$4\"|\"$5\"|\"m}'").split(/[\r\n]+/).filter(Boolean).map(function (l) { return l.split('|'); });
+    conns = sh("lsof -nP -iTCP -sTCP:ESTABLISHED 2>/dev/null | awk 'NR>1{print $1\"|\"$2\"|\"$9}' | head -40").split(/[\r\n]+/).filter(Boolean).map(function (l) { return l.split('|'); });
     procs = sh('ps -A -o pid=,%cpu=,%mem=,comm=').split(/[\r\n]+/).map(function (l) {
       const m = l.trim().match(/^(\d+)\s+([\d.,]+)\s+([\d.,]+)\s+(.*)$/);
       return m ? { pid: m[1], cpu: parseFloat(m[2].replace(',', '.')), mem: parseFloat(m[3].replace(',', '.')), name: m[4].split('/').pop() } : null;
     }).filter(Boolean);
   }
 
+  function line(x, y, w, h, color) { box(body, x, y, w, h, color); }
+  // Windows 7 section bar with its live summary, then column titles and rows
+  function panel(title, summary, x, y, w, h, cols, rows, pickable) {
+    card(body, x, y, w, h, rgb(255, 255, 255), rgb(170, 184, 200));
+    card(body, x, y + h - 24, w, 24, rgb(218, 230, 244), rgb(170, 184, 200));
+    wtext(body, title, x + 10, y + h - 22, 90, 12, true, rgb(30, 57, 91));
+    wtext(body, summary, x + 104, y + h - 22, w - 114, 11, false, rgb(30, 57, 91));
+    let cx = x + 10;
+    cols.forEach(function (c, i) {
+      wtext(body, c[0], cx, y + h - 43, c[1], 11, false, rgb(76, 96, 122));
+      if (c[2]) hit(body, cx, y + h - 43, c[1], 18, ['name', 'pid', 'cpu', 'mem'].indexOf(c[2]), 'sort:');
+      cx += c[1];
+    });
+    line(x + 1, y + h - 45, w - 2, 1, rgb(210, 220, 232));
+    const max = Math.max(0, Math.floor((h - 48) / 18));
+    rows.slice(0, max).forEach(function (r, i) {
+      const ry = y + h - 64 - i * 18;
+      if (pickable && selected === r[1]) card(body, x + 3, ry, w - 6, 18, rgb(193, 220, 252), rgb(125, 162, 206));
+      let rx = x + 10;
+      cols.forEach(function (c, j) { wtext(body, String(r[j]), rx, ry, c[1] - 6, 11); rx += c[1]; });
+      if (pickable) hit(body, x + 3, ry, w - 6, 18, shownProcs.findIndex(function (p) { return p.pid === r[1]; }), 'pick:');
+    });
+  }
+  function graph7(title, right, hist, max, x, y, w, h) {
+    wtext(body, title, x, y + h - 16, w - 90, 11, true, rgb(30, 57, 91));
+    wtext(body, right, x + w - 90, y + h - 16, 90, 10, false, rgb(76, 96, 122)).alignment = $.NSTextAlignmentRight;
+    const gh = h - 20;
+    box(body, x, y, w, gh, rgb(0, 0, 0));
+    for (let i = 1; i < 5; i++) line(x, y + gh * i / 5, w, 1, rgb(0, 70, 0));
+    for (let i = 1; i < 8; i++) line(x + w * i / 8, y, 1, gh, rgb(0, 70, 0));
+    const step = w / hist.length;
+    hist.forEach(function (v, i) {
+      const tall = Math.max(0, Math.min(1, v / max)) * (gh - 3);
+      if (tall < 1) return;
+      box(body, x + i * step, y, step + 0.5, tall, $.NSColor.colorWithCalibratedRedGreenBlueAlpha(0, 0.75, 0, 0.45));
+      line(x + i * step, y + tall, step + 0.5, 2, rgb(80, 255, 80));
+    });
+  }
   function draw() {
-    const W2 = TW - 190;
     const old = body.subviews.js.slice();
     old.forEach(function (x) { x.removeFromSuperview; });
-    wtext(body, tab, 16, TH - 46, 260, 20, true);
     if (tab === 'Performance') {
+      const W2 = TW;
       RES.forEach(function (r, i) {
-        const y = TH - 130 - i * 82, d = data[r];
+        const y = BH - 130 - i * 82, d = data[r];
         if (r === res_) card(body, 10, y, 220, 76, rgb(229, 229, 229));
         chart(body, 18, y + 14, 70, 48, d.hist.slice(-30), COLOR[r], maxOf(r));
         wtext(body, r, 98, y + 38, 125, 14, true);
@@ -321,10 +405,10 @@ function main(res) {
         hit(body, 10, y, 220, 76, i, 'res:');
       });
       const d = data[res_], x = 250, w = W2 - x - 20;
-      wtext(body, res_, x, TH - 92, 160, 26, false);
-      wtext(body, d.big, x + 170, TH - 88, w - 170, 12, false).alignment = $.NSTextAlignmentRight;
-      wtext(body, res_ === 'Network' ? 'Throughput, peak ' + maxOf(res_).toFixed(0) + ' KB/s' : res_ === 'Disk' ? 'Transfer rate, peak ' + maxOf(res_).toFixed(1) + ' MB/s' : '% Utilisation', x, TH - 116, 300, 11, false, rgb(96, 96, 96));
-      chart(body, x, 190, w, TH - 310, d.hist, COLOR[res_], maxOf(res_));
+      wtext(body, res_, x, BH - 92, 160, 26, false);
+      wtext(body, d.big, x + 170, BH - 88, w - 170, 12, false).alignment = $.NSTextAlignmentRight;
+      wtext(body, res_ === 'Network' ? 'Throughput, peak ' + maxOf(res_).toFixed(0) + ' KB/s' : res_ === 'Disk' ? 'Transfer rate, peak ' + maxOf(res_).toFixed(1) + ' MB/s' : '% Utilisation', x, BH - 116, 300, 11, false, rgb(96, 96, 96));
+      chart(body, x, 190, w, BH - 310, d.hist, COLOR[res_], maxOf(res_));
       d.stats.forEach(function (st, i) {
         const sx = x + (i % 3) * 200, sy = 130 - Math.floor(i / 3) * 62;
         wtext(body, st[0], sx, sy + 24, 190, 11, false, rgb(96, 96, 96));
@@ -332,32 +416,32 @@ function main(res) {
       });
       return;
     }
-    card(body, W2 - 130, TH - 48, 110, 32, rgb(255, 255, 255), rgb(208, 208, 208));
-    wtext(body, 'End task', W2 - 104, TH - 42, 80, 13, false, selected ? rgb(27, 27, 27) : rgb(160, 160, 160));
-    hit(body, W2 - 130, TH - 48, 110, 32, 0, 'end:');
-    card(body, 12, 12, W2 - 24, TH - 72, rgb(255, 255, 255), rgb(229, 229, 229));
     const q = filter.stringValue.js.toLowerCase();
     shownProcs = procs.filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0; })
-      .sort(function (a, b) { return sortBy === 'name' ? a.name.localeCompare(b.name) : b[sortBy] - a[sortBy]; }).slice(0, 16);
-    const cols = [['name', 'Name', 28, 300], ['pid', 'PID', 340, 70], ['cpu', 'CPU', 500, 110], ['mem', 'Memory', 630, 110]];
-    const top = TH - 112;
-    cols.forEach(function (c, i) {
-      wtext(body, c[1] + (sortBy === c[0] ? '  ˅' : ''), c[2], top + 16, c[3], 12, true);
-      if (c[0] !== 'pid') hit(body, c[2], top + 8, c[3], 34, i, 'sort:');
+      .sort(function (a, b) { return sortBy === 'name' ? a.name.localeCompare(b.name) : b[sortBy] - a[sortBy]; }).slice(0, 40);
+    const W = TW - 300;
+    const pcols = [['Image', 330, 'name'], ['PID', 100, 'pid'], ['CPU %', 140, 'cpu'], ['Memory %', 120, 'mem']];
+    const prow = shownProcs.map(function (p) { return [p.name, p.pid, p.cpu.toFixed(1), p.mem.toFixed(1)]; });
+    const dcols = [['Volume', 140], ['Size', 90], ['Free', 90], ['Used', 70], ['Mounted on', 300]];
+    const ncols = [['Image', 160], ['PID', 70], ['Connection', 470]];
+    const sum = { CPU: data.CPU.now + ' CPU usage', Memory: data.Memory.now + ' in use', Disk: data.Disk.now + ' disk activity', Network: data.Network.now + ' received' };
+    if (tab === 'Overview') {
+      panel('CPU', sum.CPU, 8, BH - 228, W, 220, pcols, prow, true);
+      panel('Disk', sum.Disk, 8, BH - 344, W, 110, dcols, volumes, false);
+      panel('Network', sum.Network, 8, BH - 492, W, 142, ncols, conns, false);
+      panel('Memory', sum.Memory, 8, 8, W, BH - 506, pcols, prow.slice().sort(function (a, b) { return b[3] - a[3]; }), true);
+    } else if (tab === 'CPU') panel('Processes', sum.CPU, 8, 8, W, BH - 16, pcols, prow, true);
+    else if (tab === 'Memory') panel('Processes', sum.Memory, 8, 8, W, BH - 16, pcols, prow.slice().sort(function (a, b) { return b[3] - a[3]; }), true);
+    else if (tab === 'Disk') panel('Volumes', sum.Disk, 8, 8, W, BH - 16, dcols, volumes, false);
+    else panel('TCP Connections', sum.Network, 8, 8, W, BH - 16, ncols, conns, false);
+    // graph column, like Resource Monitor
+    card(body, TW - 284, 8, 276, BH - 16, rgb(240, 245, 251), rgb(170, 184, 200));
+    const gh = (BH - 70) / 4;
+    [['CPU', '100%'], ['Disk', maxOf('Disk').toFixed(1) + ' MB/s'], ['Network', maxOf('Network').toFixed(0) + ' KB/s'], ['Memory', '100%']].forEach(function (g, i) {
+      graph7(g[0] + '  ' + data[g[0]].now, g[1], data[g[0]].hist, maxOf(g[0]), TW - 274, BH - 20 - (i + 1) * (gh + 4), 256, gh);
     });
-    box(body, 13, top + 6, W2 - 26, 1, rgb(229, 229, 229));
-    function heat(v) { return v >= 30 ? rgb(255, 185, 90) : v >= 10 ? rgb(255, 213, 128) : v >= 2 ? rgb(255, 232, 168) : rgb(255, 244, 206); }
-    shownProcs.forEach(function (p, i) {
-      const y = top - 24 - i * 28;
-      if (selected === p.pid) card(body, 18, y, W2 - 36, 27, rgb(204, 232, 255));
-      box(body, 500, y, 110, 27, heat(p.cpu));
-      box(body, 630, y, 110, 27, heat(p.mem));
-      wtext(body, p.name, 28, y + 4, 300, 12);
-      wtext(body, p.pid, 340, y + 4, 70, 12, false, rgb(96, 96, 96));
-      wtext(body, p.cpu.toFixed(1) + '%', 510, y + 4, 90, 12);
-      wtext(body, p.mem.toFixed(1) + '%', 640, y + 4, 90, 12);
-      hit(body, 18, y, W2 - 36, 27, i, 'pick:');
-    });
+    const temp = data.CPU.stats[1] ? data.CPU.stats[1][1] : '';
+    wtext(body, 'Temp: ' + temp + '   GPU: ' + data.GPU.now, TW - 274, 14, 256, 11, false, rgb(30, 57, 91));
   }
 
   function openManager() {
@@ -366,22 +450,26 @@ function main(res) {
       ram = Number(sh('sysctl -n hw.memsize')) || 1;
       cpuName = sh('sysctl -n machdep.cpu.brand_string');
       tempTool = sh('PATH="$PATH:/usr/local/bin:/opt/homebrew/bin" command -v osx-cpu-temp');
-      tm = window_(TW, TH, 'Task Manager', 1 | 2 | 4);
+      tm = window_(TW, TH, 'Resource Monitor', 1 | 2 | 4);
       tm.releasedWhenClosed = false;
-      tm.backgroundColor = rgb(243, 243, 243);
+      tm.backgroundColor = rgb(240, 240, 240);
       const c = tm.contentView;
-      ['Processes', 'Performance'].forEach(function (t, i) { wtext(c, t, 44, TH - 92 - i * 42, 140, 13); });
-      const marker = card(c, 12, TH - 90, 3, 18, rgb(0, 103, 192));
-      ui.marker = marker;
-      ['Processes', 'Performance'].forEach(function (t, i) { hit(c, 8, TH - 100 - i * 42, 170, 38, i, 'tab:'); });
-      wtext(c, 'Filter processes', 16, 52, 160, 11, false, rgb(96, 96, 96));
-      card(c, 12, 16, 166, 30, rgb(255, 255, 255), rgb(208, 208, 208));
-      filter = $.NSTextField.alloc.initWithFrame($.NSMakeRect(20, 21, 150, 20));
+      box(c, 0, TH - 36, TW, 36, rgb(228, 236, 247));
+      ui.tabMark = card(c, 8, TH - 34, 92, 30, rgb(255, 255, 255), rgb(140, 160, 190));
+      TABS.forEach(function (t, i) {
+        wtext(c, t, 8 + i * 96, TH - 28, 92, 12).alignment = $.NSTextAlignmentCenter;
+        hit(c, 8 + i * 96, TH - 34, 92, 30, i, 'tab:');
+      });
+      wtext(c, 'Filter:', TW - 400, TH - 28, 50, 12);
+      card(c, TW - 350, TH - 31, 200, 26, rgb(255, 255, 255), rgb(140, 160, 190));
+      filter = $.NSTextField.alloc.initWithFrame($.NSMakeRect(TW - 344, TH - 27, 188, 18));
       filter.bordered = false; filter.focusRingType = 1; filter.font = wfont(12);
       filter.textColor = rgb(27, 27, 27); filter.backgroundColor = rgb(255, 255, 255);
       c.addSubview(filter);
-      body = view(TW - 190, TH);
-      body.frame = $.NSMakeRect(190, 0, TW - 190, TH);
+      card(c, TW - 136, TH - 32, 128, 28, rgb(255, 255, 255), rgb(140, 160, 190));
+      wtext(c, 'End Process', TW - 136, TH - 27, 128, 12).alignment = $.NSTextAlignmentCenter;
+      hit(c, TW - 136, TH - 32, 128, 28, 0, 'end:');
+      body = view(TW, BH);
       c.addSubview(body);
       tm.center;
     }
@@ -390,12 +478,13 @@ function main(res) {
   }
 
   ObjC.registerSubclass({ name: 'HHMain', methods: {
-    'open:': { types: ['void', ['id']], implementation: function (s) { open(shown[Number(s.tag)]); } },
-    'home:': { types: ['void', ['id']], implementation: function () { search.stringValue = ''; fill(); show(toolsPage); } },
+    'open:': { types: ['void', ['id']], implementation: function (s) { detail(shown[Number(s.tag)]); } },
+    'go:': { types: ['void', ['id']], implementation: function () { if (picked) open(picked); } },
+    'home:': { types: ['void', ['id']], implementation: function (s) { if (s.title && s.title.js === 'Home') { search.stringValue = ''; fill(); } show(toolsPage); } },
     'mon:': { types: ['void', ['id']], implementation: function () { openManager(); } },
     'tab:': { types: ['void', ['id']], implementation: function (s) {
-      tab = ['Processes', 'Performance'][Number(s.tag)];
-      ui.marker.frame = $.NSMakeRect(12, TH - 90 - Number(s.tag) * 42, 3, 18);
+      tab = TABS[Number(s.tag)];
+      ui.tabMark.frame = $.NSMakeRect(8 + Number(s.tag) * 96, TH - 34, 92, 30);
       draw();
     } },
     'res:': { types: ['void', ['id']], implementation: function (s) { res_ = RES[Number(s.tag)]; draw(); } },
@@ -448,6 +537,22 @@ function main(res) {
   toolsPage = view(W, H - 112);
   v.addSubview(toolsPage);
   listScroll = scroller(toolsPage, LX, 40, LW, H - 122);
+
+  detailPage = view(W, H - 112);
+  detailPage.hidden = true;
+  v.addSubview(detailPage);
+  bevel(detailPage, LX, 60, LW, H - 196, false);
+  function para(y, h, size) {
+    const l = label(detailPage, '', LX + 30, y, LW - 60, h, size);
+    l.cell.wraps = true; l.lineBreakMode = 0; l.alignment = $.NSTextAlignmentCenter;
+    return l;
+  }
+  dName = para(H - 200, 30, 20);
+  dHelp = para(H - 280, 60, 14);
+  dWhat = para(H - 350, 40, 12);
+  dCmd = para(170, 90, 10);
+  dRun = button(detailPage, 'Start', LX + LW / 2 - 170, 100, 160, 38, 0, 'go:');
+  button(detailPage, 'Back', LX + LW / 2 + 10, 100, 160, 38, 0, 'home:');
 
   resultPage = view(W, H - 112);
   resultPage.hidden = true;
